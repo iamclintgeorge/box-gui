@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "box-gui"
+version = "0.1.0"
+description = "The desktop shown on a Frappe Box's own screen: Pilot, Harbor and your sites in macOS-style windows."
+requires-python = ">=3.11"
+dependencies = ["flask>=3.0", "gunicorn>=21.2"]
+
+[project.optional-dependencies]
+test = ["pytest>=8.0"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["box_gui*"]
+exclude = ["tests*", "frontend*"]
+
+[tool.setuptools.package-data]
+"box_gui" = ["static/**/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["F", "E", "W", "I", "UP", "B", "RUF"]
