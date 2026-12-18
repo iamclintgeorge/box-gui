@@ -1,3 +1,5 @@
+import type { BootData } from '@/types'
+
 // Box GUI's lock screen session, separate from any site's: Box GUI's own service (/box-api) checks
 // the Pilot admin password and, while unlocked, holds the sessions the desktop's windows use.
 async function boxApi<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -33,3 +35,7 @@ export interface BoxSettings {
 
 export const getSettings = (): Promise<BoxSettings> => boxApi('GET', '/settings')
 export const setDefaultSite = (site: string): Promise<BoxSettings> => boxApi('PUT', '/settings', { default_site: site })
+
+// The desktop's data when it differs from `version`, with the site session's current write token.
+export const getChanges = (version: string): Promise<{ csrf_token: string; boot: BootData | null }> =>
+  boxApi('GET', `/changes?version=${version}`)

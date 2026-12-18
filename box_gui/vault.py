@@ -6,7 +6,7 @@ from __future__ import annotations
 import secrets
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 TICKET_SECONDS = 30
 
@@ -15,9 +15,6 @@ TICKET_SECONDS = 30
 class Unlock:
     pilot_sid: str | None = None
     harbor_sid: str | None = None
-    site_sids: dict[str, str] = field(default_factory=dict)
-    # Held while a site session is opened, so parallel requests share one instead of opening several.
-    opening: threading.Lock = field(default_factory=threading.Lock)
 
 
 class Vault:

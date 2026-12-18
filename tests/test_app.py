@@ -33,14 +33,6 @@ class FakePilot:
         return [{"name": "mysite1", "apps": ["frappe", "frappe_os"]}, {"name": "other", "apps": ["frappe"]}]
 
 
-class FakeSites:
-    def __init__(self):
-        self.logged_out = []
-
-    def logout(self, site, sid):
-        self.logged_out.append((site, sid))
-
-
 class FakeHarbor:
     def login(self, password):
         raise BoxGUIError("service_unavailable", "Harbor is down.", 503)
@@ -113,10 +105,10 @@ def make(site="mysite1", proxy=None, harbor=None):
         "sessions": SessionSigner("key", 3600),
         "vault": Vault(),
         "pilot": FakePilot(),
-        "sites": FakeSites(),
         "harbor": harbor or FakeHarbor(),
         "proxy": proxy or FakeProxy(),
         "state": FakeState(site),
+        "background": lambda task: None,
     }
     app = create_app(Settings(), services)
     return app.test_client(), services
@@ -191,7 +183,7 @@ def test_other_paths_go_to_the_default_site_signed_in_once_per_unlock():
 def test_a_dropped_site_session_is_renewed_once():
     client, services = unlocked(proxy=FakeProxy(expire_first=True))
     assert client.get("/desk").status_code == 200
-    assert [sid for _site, sid, _method, _path in services["proxy"].calls] == ["site-1", "site-2"]
+    assert [sid for _site, sid, _method, _path in services["proxy"].calls] == ["site-1", "site-1", "site-2"]
 
 
 def test_settings_list_the_sites_and_save_the_default():
@@ -207,13 +199,21 @@ def test_settings_list_the_sites_and_save_the_default():
     assert client.put("/box-api/settings", json={"default_site": "nope"}).status_code == 400
 
 
-def test_lock_signs_out_of_pilot_and_the_sites():
+def test_lock_ends_pilots_session_and_closes_the_site():
     client, services = unlocked()
     client.get("/desk")
     client.delete("/box-api/session", json={})
     assert client.get("/desk").status_code == 401
     assert services["login"].revoked == ["pilot-1"]
-    assert services["sites"].logged_out == [("mysite1", "site-1")]
+
+
+def test_unlocking_again_reuses_the_sites_session():
+    client, services = unlocked()
+    client.get("/desk")
+    client.delete("/box-api/session", json={})
+    client.post("/box-api/session", json={"password": "right"})
+    assert client.get("/desk").status_code == 200
+    assert services["pilot"].logins == 1
 
 
 def test_a_restart_forgets_the_sessions_so_the_desktop_locks():
@@ -291,6 +291,31 @@ def test_windows_need_an_unlocked_screen():
 def test_harbors_own_page_opens_when_there_is_no_session_for_it():
     client, _services = unlocked()
     assert client.get("/box-api/enter/harbor").headers["Location"] == "http://harbor.box.localhost/"
+
+
+def test_an_app_installed_later_shows_up_as_a_change():
+    harbor = RunningHarbor()
+    client, _services = unlocked(harbor=harbor)
+    version = client.get(BOOT).get_json()["message"]["box_version"]
+    assert client.get(f"/box-api/changes?version={version}").get_json()["data"]["boot"] is None
+    harbor.apps = [{"name": "firefox", "ports": [5800]}]
+    boot = client.get(f"/box-api/changes?version={version}").get_json()["data"]["boot"]
+    assert "box-app-firefox" in [row["name"] for row in boot["registry"]["contributions"]]
+    assert "box-app-firefox" in app_names(client.get(BOOT))
+
+
+def test_the_desktop_reopens_from_memory_until_something_on_it_changes():
+    client, services = unlocked()
+    boots = lambda: [c[3] for c in services["proxy"].calls].count(BOOT)  # noqa: E731
+    client.get(BOOT)
+    client.get(BOOT)
+    assert boots() == 1
+    client.post("/api/method/frappe_os.os_core.recents.record_recent", json={})
+    client.get(BOOT)
+    assert boots() == 1
+    client.post("/api/method/frappe_os.os_core.wallpapers.set_wallpaper", json={"name": "x"})
+    client.get(BOOT)
+    assert boots() == 2
 
 
 def test_harbor_logos_are_served_as_images_only():

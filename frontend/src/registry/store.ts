@@ -11,6 +11,7 @@ import type { RegistryIndex } from './index-builder'
 import { loadApplet } from './applets'
 import type { AppletInfo, AppletKind } from './applets'
 import { ACTION, APPLET, COMMAND } from './extension-points'
+import { shallowRef } from 'vue'
 import type { Component } from 'vue'
 import type {
   Action, AppDef, AppKind, BootData, Command, Contribution, DeskCard, DoctypeMeta, DoctypeViewPayload, MenuDef, SurfaceRef, WorkspaceInfo,
@@ -24,20 +25,36 @@ function buildIndex(boot?: BootData | null): RegistryIndex {
 }
 
 // ── boot seeding + the synchronous seam ──────────────────────────────────────────
-let index: RegistryIndex | null = null
+// Shallow refs, so the dock, desktop and Finder follow when an app is installed (refreshRegistry).
+const current = shallowRef<RegistryIndex | null>(null)
 
 // Seed the effective registry once boot resolves (mirrors os-api's initOsApi). After
 // this every useRegistry()/getMeta call is a synchronous index lookup for renderers.
 export function initRegistry(boot?: BootData | null): void {
-  bootWorkspaces = boot?.workspaces ?? {}
-  index = buildIndex(boot)
+  bootWorkspaces.value = boot?.workspaces ?? {}
+  current.value = buildIndex(boot)
+}
+
+// Replace the registry while the desktop is open (an app was installed or removed), keeping what
+// open windows resolved on demand: uncurated doctypes and live scoped actions are not in boot.
+export function refreshRegistry(boot: BootData): void {
+  const before = ensureIndex()
+  const after = buildIndex(boot)
+  after.display = { ...before.display, ...after.display }
+  after.views = { ...before.views, ...after.views }
+  after.owner = { ...before.owner, ...after.owner }
+  after.liveActions = before.liveActions
+  after.liveCommands = before.liveCommands
+  rebuildScopedViews(after)
+  bootWorkspaces.value = boot.workspaces ?? {}
+  current.value = after
 }
 
 // Lazily seed from config when initRegistry hasn't run (unit tests, pre-boot reads),
 // so the seam stays synchronous without a boot dependency.
 function ensureIndex(): RegistryIndex {
-  if (!index) index = buildIndex(null)
-  return index
+  if (!current.value) current.value = buildIndex(null)
+  return current.value
 }
 
 // Which app owns a doctype — a projection over the indexed app collection. Falls back to
@@ -115,12 +132,12 @@ export function knownApplet(appId: string, appletId: string): boolean {
 // map is stashed at initRegistry; every workspace accessor reads it. It is the SOLE source now — an
 // app the server shipped no workspace data for (offline boot, unit tests, a data-less app) has no
 // workspaces at all (the curated AppDef.modules fallback is retired). Tests seed it via boot.
-let bootWorkspaces: Record<string, WorkspaceInfo[]> = {}
+const bootWorkspaces = shallowRef<Record<string, WorkspaceInfo[]>>({})
 
 // The workspace ids an app declares — the seeded slugs the boot payload delivers. The whitelist a
 // URL parser and window identity validate against; empty for an app that ships no workspace data.
 export function appWorkspaces(appId: string): string[] {
-  return (bootWorkspaces[appId] ?? []).map((w) => w.id)
+  return (bootWorkspaces.value[appId] ?? []).map((w) => w.id)
 }
 
 // The menu-bar menus declared into an app's own bar (ADR-0039 rule 2), in render order. Each
@@ -155,7 +172,7 @@ export function workspaceForSlug(appId: string, slug?: string | null): string | 
 // the server. The hub (ADR-0042) reads these to render its workspace rail — it needs the labels the
 // id-only appWorkspaces throws away. Empty for an app the server shipped no workspace data for.
 export function orderedWorkspaces(appId: string): WorkspaceInfo[] {
-  return bootWorkspaces[appId] ?? []
+  return bootWorkspaces.value[appId] ?? []
 }
 
 // The workspace the hub opens onto (ADR-0042): the `is_default` row, falling back to the first
@@ -169,7 +186,7 @@ export function defaultWorkspace(appId: string): string | undefined {
 // app that ships no workspace data. THE single doctype-grouping source every consumer (Finder,
 // palette, dashboard, settings, workbench sidebar) reads through this or the derived accessors below.
 export function workspaceGroups(appId: string): WorkspaceInfo[] {
-  return bootWorkspaces[appId] ?? []
+  return bootWorkspaces.value[appId] ?? []
 }
 
 // A single workspace's derived doctypes (ADR-0042) — the workbench sidebar's source, now read

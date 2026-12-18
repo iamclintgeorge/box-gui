@@ -6,6 +6,7 @@ import type { LocationQuery, RouteLocationNormalized, RouteParamsGeneric } from 
 import './index.css'
 import App from './App.vue'
 import LockScreen from './box/LockScreen.vue'
+import { keepDesktopUpToDate } from './box/live-desktop'
 import { isUnlocked } from './box/session'
 import { useOS } from '@/desktop'
 import { faviconHref, applyFavicon } from '@/desktop/favicon'
@@ -20,7 +21,7 @@ import { initWallpapers } from '@/wallpapers'
 import { initAppearance } from '@/appearance'
 import { router, pathForFocus, focusSig, applyRoute, parseSegments, INSTANCE_KEY } from '@/routing'
 import { formSurface, listSurface, dashboardSurface, appletSurface, isAspectId, paneForSlug, SETTINGS_PANES, APP_SETTINGS_PANES } from '@/surface'
-import type { RouteParams, Surface } from '@/types'
+import type { BootData, RouteParams, Surface } from '@/types'
 
 const os = useOS()
 
@@ -144,6 +145,7 @@ function restoreFromHistory(to: RouteLocationNormalized) {
 }
 
 async function boot() {
+  let booted: BootData | null = null
   // 0. Resolve the boot payload, then seed the two boot-time singletons from it: the
   //    registry (server-merged + permission-filtered, ADR-0005/0010) so every renderer
   //    reads "what this user may see", and the OS API seam handed to applets. Falls
@@ -165,6 +167,7 @@ async function boot() {
     initRecents(bootData)
     initWallpapers(bootData)
     initOsApi(bootData)
+    booted = bootData
   } catch (e) {
     if (e instanceof ApiError && (e.status === 401 || e.status === 403)) return redirectToLogin()
     initRegistry(null)
@@ -220,6 +223,7 @@ async function boot() {
   watch(faviconHref, applyFavicon, { immediate: true })
 
   app.mount('#app')
+  if (booted) keepDesktopUpToDate(booted)
 }
 
 // Box GUI: the lock screen comes first. Unlocking reloads the page, and the desktop boots with the

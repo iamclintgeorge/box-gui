@@ -10,7 +10,9 @@ live in that process's memory, never on disk, and one slow page must not hold up
 
 from __future__ import annotations
 
+import hashlib
 import json
+import threading
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -19,18 +21,22 @@ from flask import Flask, Response, current_app, jsonify, redirect, request, send
 from box_gui.auth import SESSION_COOKIE, PilotLogin, SessionSigner
 from box_gui.boot import box_only_boot, with_box_apps
 from box_gui.catalog import HARBOR_LOGO_PATH, framed_site_apps, harbor_apps, system_apps, window_url
+from box_gui.desk_cache import Desk, DeskCache
 from box_gui.errors import BoxGUIError
 from box_gui.harbor import HARBOR_COOKIE, Harbor
 from box_gui.pilot import PilotAdmin
 from box_gui.proxy import SiteProxy
 from box_gui.settings import Settings
-from box_gui.sites import Sites
+from box_gui.site_sessions import SiteSessions
 from box_gui.state import State
 from box_gui.vault import Tickets, Unlock, Vault
 
 STATIC_DIR = Path(__file__).parent / "static"
 BOOT_METHOD = "/api/method/frappe_os.os_core.boot.boot"
 APPS_PATH = "/api/method/frappe.apps.get_apps"
+LOGGED_USER_PATH = "/api/method/frappe.auth.get_logged_user"
+FRAPPE_OS_METHODS = "/api/method/frappe_os."
+RECENTS_METHOD = "/api/method/frappe_os.os_core.recents.record_recent"
 PLACEMENTS = "/api/method/frappe_os.os_core.placements."
 FRAPPE_OS_APP = "frappe_os"
 PUBLIC_ROUTES = {("GET", "/box-api/session"), ("POST", "/box-api/session")}
@@ -43,7 +49,7 @@ SITE_COOKIES = ("user_id", "full_name", "user_image", "system_user", "user_lang"
 
 
 def create_app(settings: Settings | None = None, services: dict | None = None) -> Flask:
-    """`services` replaces any of login, sessions, vault, pilot, sites, harbor, proxy, state (tests)."""
+    """`services` replaces any of the services below by name (tests)."""
     settings = settings or Settings.from_env()
     defaults = {
         "login": lambda: PilotLogin(settings.pilot_admin_url),
@@ -51,7 +57,9 @@ def create_app(settings: Settings | None = None, services: dict | None = None) -
         "vault": Vault,
         "tickets": Tickets,
         "pilot": lambda: PilotAdmin(settings.pilot_admin_url),
-        "sites": lambda: Sites(settings.site_api_url),
+        "site_sessions": lambda: SiteSessions(app.extensions["box_gui_pilot"]),
+        "desks": DeskCache,
+        "background": lambda: lambda task: threading.Thread(target=task, daemon=True).start(),
         "harbor": lambda: Harbor(settings.harbor_api_url),
         "proxy": lambda: SiteProxy(settings.site_api_url),
         "state": lambda: State(settings.state_path, settings.site),
@@ -75,6 +83,7 @@ def create_app(settings: Settings | None = None, services: dict | None = None) -
     app.add_url_rule("/os", "desktop", _desktop)
     app.add_url_rule("/os/", "desktop_home", _desktop)
     app.add_url_rule("/os/<path:path>", "desktop_path", _desktop)
+    app.add_url_rule("/box-api/changes", "changes", _changes, methods=["GET"])
     app.add_url_rule(f"{HARBOR_LOGO_PATH}<app_id>", "harbor_logo", _harbor_logo, methods=["GET"])
     app.add_url_rule(BOOT_METHOD, "boot", _boot, methods=["GET", "POST"])
     app.add_url_rule(f"{PLACEMENTS}save_placement_override", "save_pin", _save_pin, methods=["POST"])
@@ -112,7 +121,9 @@ def _create_session():
     )
     if result.authenticated:
         harbor_sid = _quietly(lambda: _service("harbor").login(password), None)
-        key = _service("vault").add(Unlock(pilot_sid=result.pilot_sid, harbor_sid=harbor_sid))
+        unlock = Unlock(pilot_sid=result.pilot_sid, harbor_sid=harbor_sid)
+        key = _service("vault").add(unlock)
+        _warm_up(unlock)
         settings = current_app.extensions["box_gui_settings"]
         response.set_cookie(
             SESSION_COOKIE,
@@ -199,31 +210,67 @@ def _desktop(path: str = ""):
 
 
 def _box_files(path: str):
-    return send_from_directory(STATIC_DIR / "_box", path)
+    """The frontend's files. Those under assets/ carry a hash in their name, so they never change."""
+    response = send_from_directory(STATIC_DIR / "_box", path)
+    if path.startswith("assets/"):
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    return response
 
 
 def _boot():
-    """The default site's boot data with Box GUI's apps added. A site without Frappe OS still shows
-    its apps, as framed windows; with no site there are Box GUI's apps alone."""
-    unlock = _unlock()
-    apps = system_apps(current_app.extensions["box_gui_settings"]) + _harbor_apps(unlock)
+    """The desktop's data, from the last copy when there is one. The desktop then asks `_changes`."""
+    unlock, site = _unlock(), _service("state").default_site
+    return jsonify({"message": _boot_data(_service("desks").get(site, lambda: _load_desk(site, unlock)))})
+
+
+def _changes():
+    """The desktop's data again if it differs from `version`: an app was installed or removed."""
+    unlock, site = _unlock(), _service("state").default_site
+    boot = _boot_data(_service("desks").refresh(site, lambda: _load_desk(site, unlock)))
+    changed = boot["box_version"] != request.args.get("version")
+    return _ok({"csrf_token": boot.get("csrf_token") or "", "boot": boot if changed else None})
+
+
+def _boot_data(desk: Desk) -> dict:
+    apps = system_apps(current_app.extensions["box_gui_settings"]) + desk.harbor_apps
     changes = _service("state").pins
-    site = _service("state").default_site
-    upstream = _to_site(site, unlock) if site else None
-    if upstream is not None and upstream.status == 200:
-        return jsonify(
-            {"message": with_box_apps(json.loads(upstream.body).get("message") or {}, apps, changes)}
-        )
-    return jsonify({"message": box_only_boot(apps + _framed_site_apps(site, unlock), changes)})
+    if desk.site_boot is not None:
+        boot = with_box_apps(desk.site_boot, apps, changes)
+    else:
+        boot = box_only_boot(apps + desk.framed_apps, changes)
+    # Recents change with every window opened, and the desktop already knows about those.
+    stable = {key: value for key, value in boot.items() if key not in {"recents", "csrf_token"}}
+    version = hashlib.sha256(json.dumps(stable, sort_keys=True).encode()).hexdigest()[:16]
+    return {**boot, "box_version": version}
 
 
-def _framed_site_apps(site: str, unlock: Unlock) -> list[dict]:
-    if site not in unlock.site_sids:
-        return []
-    upstream = _forward(site, unlock.site_sids[site], "GET", APPS_PATH, {}, b"")
-    if upstream is None or upstream.status != 200:
-        return []
-    return framed_site_apps(json.loads(upstream.body).get("message") or [])
+def _load_desk(site: str, unlock: Unlock) -> Desk:
+    """The default site's boot data and Harbor's apps. A site without Frappe OS still shows its apps,
+    as framed windows; with no site there are Box GUI's and Harbor's apps alone."""
+    from_harbor = _harbor_apps(unlock)
+    if not site:
+        return Desk(harbor_apps=from_harbor)
+    upstream = _signed_in(site, unlock, "GET", BOOT_METHOD)
+    if upstream is None or upstream.status >= 500:
+        return Desk(harbor_apps=from_harbor, is_complete=False)
+    if upstream.status == 200:
+        return Desk(json.loads(upstream.body).get("message") or {}, harbor_apps=from_harbor)
+    listing = _signed_in(site, unlock, "GET", APPS_PATH)
+    if listing is None or listing.status != 200:
+        return Desk(harbor_apps=from_harbor, is_complete=False)
+    framed = framed_site_apps(json.loads(listing.body).get("message") or [])
+    return Desk(framed_apps=framed, harbor_apps=from_harbor)
+
+
+def _warm_up(unlock: Unlock) -> None:
+    """Load the desktop's data while the browser is still opening the desktop after an unlock."""
+    app, site = current_app._get_current_object(), _service("state").default_site
+
+    def load():
+        with app.app_context():
+            _service("desks").get(site, lambda: _load_desk(site, unlock))
+
+    _service("background")(load)
 
 
 def _save_pin():
@@ -263,24 +310,43 @@ def _site(path: str):
     site = _service("state").default_site
     if not site:
         raise BoxGUIError("no_default_site", "Choose a default site in Settings.", 404)
-    upstream = _to_site(site, _unlock())
+    upstream = _signed_in(
+        site, _unlock(), request.method, _raw_path(), dict(request.headers), request.get_data()
+    )
     if upstream is None:
         raise BoxGUIError("site_unavailable", f"Couldn't sign in to {site}.", 502)
+    if request.method != "GET" and _changes_desktop(request.path):
+        _service("desks").forget(site)
     return Response(upstream.body, status=upstream.status, headers=upstream.headers)
 
 
-def _to_site(site: str, unlock: Unlock):
-    """This request, sent on to the site. A session the site has dropped is renewed once."""
+def _changes_desktop(path: str) -> bool:
+    """Moving an icon or choosing a wallpaper makes the remembered desktop out of date."""
+    return path.startswith(FRAPPE_OS_METHODS) and path != RECENTS_METHOD
+
+
+def _signed_in(
+    site: str, unlock: Unlock, method: str, path: str, headers: dict | None = None, body: bytes = b""
+):
+    """A request sent to the site with its session. A session the site has dropped is renewed once."""
     upstream, dropped = None, None
     for _attempt in range(2):
-        sid = _site_sid(site, unlock, dropped)
+        sid = _quietly(
+            lambda dropped=dropped: _service("site_sessions").get(site, unlock.pilot_sid, dropped), None
+        )
         if not sid:
             return upstream
-        upstream = _forward(site, sid, request.method, _raw_path(), dict(request.headers), request.get_data())
-        if upstream is None or upstream.status not in (401, 403):
+        upstream = _forward(site, sid, method, path, headers or {}, body)
+        if upstream is None or upstream.status not in (401, 403) or _is_signed_in(site, sid):
             return upstream
         dropped = sid
     return upstream
+
+
+def _is_signed_in(site: str, sid: str) -> bool:
+    """Whether a refusal was about this one request, not about the session."""
+    answer = _forward(site, sid, "GET", LOGGED_USER_PATH, {}, b"")
+    return answer is not None and answer.status == 200
 
 
 def _raw_path() -> str:
@@ -295,20 +361,6 @@ def _forward(site: str, sid: str, method: str, path: str, headers: dict, body: b
     except OSError as error:
         current_app.logger.warning("Box GUI: %s did not answer: %s", site, error)
         return None
-
-
-def _site_sid(site: str, unlock: Unlock, dropped: str | None = None) -> str | None:
-    """The session held for `site`, opened through Pilot on first use or once `dropped` by the site."""
-    with unlock.opening:
-        held = unlock.site_sids.get(site)
-        if held and held != dropped:
-            return held
-        if not unlock.pilot_sid:
-            return None
-        sid = _quietly(lambda: _service("pilot").site_session(unlock.pilot_sid, site), None)
-        if sid:
-            unlock.site_sids[site] = sid
-        return sid
 
 
 def _harbor_apps(unlock: Unlock) -> list[dict]:
@@ -329,8 +381,6 @@ def _harbor_logo(app_id: str):
 
 
 def _sign_out(unlock: Unlock) -> None:
-    for site, sid in unlock.site_sids.items():
-        _quietly(lambda site=site, sid=sid: _service("sites").logout(site, sid), None)
     _quietly(lambda: _service("login").revoke(unlock.pilot_sid), None)
 
 
