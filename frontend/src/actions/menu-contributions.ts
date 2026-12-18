@@ -162,7 +162,10 @@ export const MENUBAR_COMMANDS: Command[] = [
   runIcon('frappe.system.theme-light', 'Light Mode', 'set-theme-light', ICON.sun),
   runIcon('frappe.system.theme-dark', 'Dark Mode', 'set-theme-dark', ICON.moon),
   runIcon('frappe.system.theme-system', 'System Default', 'set-theme-system', ICON.monitor),
-  run('frappe.system.logout', 'Lock Screen', 'logout'),
+  run('frappe.system.logout', 'Lock Screen', 'logout', 'mod+shift+l'),
+  run('frappe.system.sleep', 'Sleep', 'power-sleep'),
+  run('frappe.system.restart', 'Restart…', 'power-restart'),
+  run('frappe.system.shutdown', 'Shut Down…', 'power-shutdown'),
   // app (the front app's own menu; `{app}` interpolates to its name at render time)
   run('frappe.app.settings', '{app} settings…', 'app-settings'),
   run('frappe.app.hide', 'Hide {app}', 'hide-active-app'),
@@ -206,6 +209,9 @@ export const MENUBAR_ACTIONS: Action[] = [
   place('frappe.system.theme-dark', SYSTEM_REGION, 'e', 6, { submenu: THEME_SUBMENU }),
   place('frappe.system.theme-system', SYSTEM_REGION, 'e', 7, { submenu: THEME_SUBMENU }),
   place('frappe.system.logout', SYSTEM_REGION, 'e', 8),
+  place('frappe.system.sleep', SYSTEM_REGION, 'f', 9),
+  place('frappe.system.restart', SYSTEM_REGION, 'f', 10),
+  place('frappe.system.shutdown', SYSTEM_REGION, 'f', 11),
   place('frappe.app.settings', APP_REGION, 'a', 0),
   place('frappe.app.hide', APP_REGION, 'a', 1),
   place('frappe.app.quit', APP_REGION, 'b', 2),
@@ -232,3 +238,7 @@ export function suppressedToggleCommands(os: OsStore): Set<string> {
     os.isFullscreen.value ? 'frappe.system.enter-fullscreen' : 'frappe.system.exit-fullscreen',
   ])
 }
+
+// The power verbs show only on a machine Box GUI may turn off.
+const POWER_COMMANDS = ['frappe.system.sleep', 'frappe.system.restart', 'frappe.system.shutdown']
+export const suppressedPowerCommands = (os: OsStore): Set<string> => new Set(os.state.canPower ? [] : POWER_COMMANDS)

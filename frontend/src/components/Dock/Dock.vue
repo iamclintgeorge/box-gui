@@ -11,6 +11,8 @@ import { windowRole, systemWindowTitle, isBuiltin, isAppRef, isFinderWindow, pla
 import { usePlacements, placementView, writePlacementOverride, removeResolvedPlacement } from '@/placements'
 import { tileMenuOptions } from '@/placements/tile-menu'
 import { dockContextOptions } from '@/actions'
+import { unreadFor } from '@/box/notifications'
+import DockBadge from './DockBadge.vue'
 import OSContextMenu from '../OSContextMenu.vue'
 import AppIconTile from '../AppIconTile.vue'
 import { DOCK_ICON } from '@/desktop/grid'
@@ -361,6 +363,7 @@ const ctxOptions = computed(() => dockContextOptions(os))
           <OSContextMenu :options="tileMenuOptions(slot.tile!.pin!)" @update:open="os.state.dockContextOpen = $event">
             <button class="relative inline-flex h-[40px] w-[40px] cursor-pointer items-center justify-center rounded-[9px] border-none bg-transparent p-0 [transition:transform_.15s]" @pointerdown="onPinPointerDown(slot.tile!, $event)" @contextmenu.stop>
               <AppIconTile :logo="slot.tile!.logo" :icon="slot.tile!.icon" :label="slot.tile!.name" :size="DOCK_ICON" radius="rounded-[9px]" glyph="size-[19px]" :shadow="iconShadow" />
+              <DockBadge v-if="isAppRef(slot.tile!.ref!)" :count="unreadFor(slot.tile!.appId)" />
               <!-- running indicator: a second dot hints at multiple windows -->
               <span v-if="slot.tile!.windows.length" class="absolute flex items-center gap-[3px]" :class="dotsPlace">
                 <span class="h-1 w-1 rounded-full" :class="dotClass"></span>
@@ -393,6 +396,7 @@ const ctxOptions = computed(() => dockContextOptions(os))
       <div class="relative flex items-end [transition:transform_.15s]" :class="hoverLift">
         <button class="relative inline-flex h-[40px] w-[40px] cursor-pointer items-center justify-center rounded-[9px] border-none bg-transparent p-0" @click="onIconClick(d)">
           <AppIconTile :logo="d.logo" :label="d.name" :size="DOCK_ICON" radius="rounded-[9px]" :shadow="iconShadow" />
+          <DockBadge :count="unreadFor(d.appId)" />
           <span v-if="d.windows.length" class="absolute flex items-center gap-[3px]" :class="dotsPlace">
             <span class="h-1 w-1 rounded-full" :class="dotClass"></span>
             <span v-if="d.windows.length>1" class="h-1 w-1 rounded-full" :class="dotClass"></span>

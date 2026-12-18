@@ -9,6 +9,10 @@ import LockScreen from './box/LockScreen.vue'
 import { keepDesktopUpToDate } from './box/live-desktop'
 import { reloadPage } from './box/reload'
 import { isUnlocked } from './box/session'
+import { startIdleLock } from './box/idle-lock'
+import { watchNotifications } from './box/notifications'
+import { initPower } from './box/power'
+import { loadSystem } from './box/system'
 import { useOS } from '@/desktop'
 import { faviconHref, applyFavicon } from '@/desktop/favicon'
 import { getBoot, isRealUser, initOsApi } from '@/data'
@@ -170,6 +174,7 @@ async function boot() {
   // Boot-independent: seed the Theme submenu's run Handlers + its checkmark provider (the seam that
   // bridges the OS chrome to frappe-ui's theme engine — kept out of the pure actions graph).
   initAppearance()
+  initPower()
 
   // 1. Hydrate the saved desktop FIRST — a deep-link layers onto the restored
   //    session, never wipes it.
@@ -210,7 +215,11 @@ async function boot() {
   watch(faviconHref, applyFavicon, { immediate: true })
 
   app.mount('#app')
-  if (booted) keepDesktopUpToDate(booted)
+  startIdleLock()
+  if (!booted) return
+  keepDesktopUpToDate(booted)
+  watchNotifications()
+  void loadSystem()
 }
 
 const BOOT_RETRY_MS = 5_000

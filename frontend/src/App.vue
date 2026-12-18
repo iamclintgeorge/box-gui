@@ -22,6 +22,7 @@ import MarqueeBox from "./components/MarqueeBox.vue";
 import AppIconTile from "./components/AppIconTile.vue";
 import AppIconDialog from "./box/AppIconDialog.vue";
 import AppSwitcher from "./box/AppSwitcher.vue";
+import IdleWarning from "./box/IdleWarning.vue";
 import { isReloading } from "./box/reload";
 import SnapPreview from "./components/SnapPreview.vue";
 import { MenuBar } from "./components/MenuBar";
@@ -399,6 +400,7 @@ onBeforeUnmount(() => {
 		<AppIconDialog />
 		<FullscreenPrompt />
 		<PrintDialog />
+		<IdleWarning />
 		<Dialogs />
 		<ToastProvider />
 		<div id="os-popover-layer" class="absolute z-[94000]"></div>

@@ -67,6 +67,11 @@ export type RowOpenTarget = 'inline' | 'new-window'
 // dock is only offered left (default) / right / bottom — mirroring macOS's Dock position.
 export type DockPosition = 'bottom' | 'left' | 'right'
 
+export interface Preferences {
+  autoLockMinutes: number // 0 = never
+  doNotDisturb: boolean // notifications are kept but don't pop up
+}
+
 // The shared reactive desktop state (desktop/state.ts). One module singleton that every
 // store slice mutates; useOS() exposes it directly. `geo` is sparse — a per-window patch
 // over the by-index defaults that geoMap merges in. `menu`/`dockMenu` hold the id of the
@@ -118,6 +123,9 @@ export interface OsState {
   // The About-this-workspace dialog's open flag (ADR-0039 rule 1 — About is a real dialog, not a
   // noop). Transient like the other overlay flags; AboutDialog.vue reads its content live.
   aboutOpen: boolean
+  preferences: Preferences
+  // Whether Box GUI may restart and shut down this machine (box/system.ts learns it).
+  canPower: boolean
   // Logged-in display name for the dashboard greeting. Not seeded yet (the shell
   // hardcodes a fallback), so it stays optional until boot wires the real user.
   userName?: string

@@ -36,6 +36,16 @@ class FakeLogin:
 class FakePilot:
     def __init__(self):
         self.logins = 0
+        self.read = []
+
+    def metrics(self, pilot_sid):
+        return {"cpu_percent": 12, "memory": {"used": 1, "total": 2}, "disk": {"used": 1, "total": 4}}
+
+    def notifications(self, pilot_sid):
+        return [{"name": "n1", "title": "Backup failed", "is_read": False}]
+
+    def read_notifications(self, pilot_sid, name=None):
+        self.read.append(name)
 
     def site_session(self, pilot_sid, site):
         self.logins += 1

@@ -7,8 +7,10 @@
 // URLs are unchanged. Every pane name is a single word, so the lowercase slug round-trips.
 
 // The per-user Settings panes: Account (the logged-in user's identity), General (window
-// behavior), Site (Box GUI's default site), Appearance (theme), Wallpaper, Dock. The order is the left-nav order.
-export const SETTINGS_PANES = ['Account', 'General', 'Site', 'Appearance', 'Wallpaper', 'Dock'] as const
+// behavior), Site (Box GUI's default site), Appearance (theme), Wallpaper, Dock, then the machine's own:
+// Network, Sound and Display (shown only where Box GUI may control them) and Updates. The order is the
+// left-nav order.
+export const SETTINGS_PANES = ['Account', 'General', 'Site', 'Appearance', 'Wallpaper', 'Dock', 'Network', 'Sound', 'Display', 'Updates'] as const
 export type SettingsPane = (typeof SETTINGS_PANES)[number]
 
 // The default pane — a bare /settings URL (no trailing segment) resolves to this, so the

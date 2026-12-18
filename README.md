@@ -70,10 +70,12 @@ Box GUI reads its settings from environment variables:
 | `BOX_GUI_STATE_PATH` | `/var/lib/box-gui/state.json` | The default site, icons, recents and wallpaper. Uploaded wallpapers and app icons go in folders beside it |
 | `BOX_GUI_SECRET_PATH` | `/var/lib/box-gui/secret` | The session signing key, created on first start |
 | `BOX_GUI_SESSION_HOURS` | `12` | How long an unlock lasts |
+| `BOX_GUI_HOST_CONTROLS` | `0` | `1` lets the desktop shut down and restart the machine and change its sound, Wi-Fi and screen. Only set it on a box |
 | `BOX_GUI_PILOT_URL`, `BOX_GUI_HARBOR_URL` | (derived) | The address of the Pilot or Harbor window, for development without the box's nginx |
 
 ### Running on a box
 
+- `BOX_GUI_HOST_CONTROLS=1` uses `systemctl`, `wpctl`, `nmcli` and `wlr-randr`. Box GUI's user needs polkit rules for power and networking, and the kiosk session's `XDG_RUNTIME_DIR` and `WAYLAND_DISPLAY` for sound and the screen. A tool that is missing hides its part of the desktop.
 - Run a single gunicorn worker with threads. Sign-in sessions live in that process's memory, so a second worker would not see them.
 - The box's nginx must send `/_box-sign-in/` on `pilot.box.localhost` and `harbor.box.localhost` to Box GUI. This is how Pilot and Harbor open already signed in.
 

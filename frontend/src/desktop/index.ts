@@ -26,6 +26,7 @@ import {
 } from './windows'
 import { openPalette, closePalette, paletteResults } from './palette'
 import { openAbout, closeAbout } from './about'
+import { setPreference } from './preferences'
 import { isFullscreen, toggleFullscreen, fullscreenPromptOpen, dismissFullscreenPrompt } from './fullscreen'
 import { selectedRecords, setSelection, selectionKind } from './selection'
 import { selectIcon, setIconSelection, clearIconSelection, isIconSelected, selectedIcons, soleSelectedIcon } from './icon-selection'
@@ -62,7 +63,7 @@ export function useOS() {
     focusWin, activateWin, closeWin, requestCloseWin, confirmCloseWin, cancelCloseWin, quitApp, hideApp, minimizeWin, clearFocus, toggleZoom,
     gesture, startDrag, startResize, onPointerMove, onPointerUp, startIconDrag, iconDragState, dragGhost, droppedOnDock, dockDrop,
     toggleSidebar, openAppSettings, closeAppSettings, setAppSettingsPane, enterSplit, exitSplit,
-    setWallpaper, openSettings, closeSettings, setSettingsPane, openFinder, closeFinder, setFinderLocation, setRowOpenTarget, setRememberWindowSize, setDockPosition, setDockAutoHide, tog, isOn, openPalette, closePalette, openAbout, closeAbout,
+    setWallpaper, openSettings, closeSettings, setSettingsPane, openFinder, closeFinder, setFinderLocation, setRowOpenTarget, setRememberWindowSize, setDockPosition, setDockAutoHide, setPreference, tog, isOn, openPalette, closePalette, openAbout, closeAbout,
     setDesktopEl, setDockEl, desktopRef, syncDesktopSize,
     // browser fullscreen (edge-to-edge, no browser chrome) — the "Enter full screen" action,
     // plus the prompt shown when the green button leaves the bar up
