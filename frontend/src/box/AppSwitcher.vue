@@ -4,7 +4,7 @@
 // computer keeps Alt+Tab for itself, so there only ` works; on the box's own screen both do.
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useOS } from "@/desktop";
-import { isFinderWindow, systemWindowTitle, windowRole } from "@/surface";
+import { windowView } from "@/desktop/window-view";
 import AppIconTile from "@/components/AppIconTile.vue";
 import type { OsWindow } from "@/surface/types";
 
@@ -13,20 +13,7 @@ const order = ref<OsWindow[]>([]); // frozen while the switcher is open
 const index = ref(0);
 const open = computed(() => order.value.length > 0);
 
-const tiles = computed(() =>
-	order.value.map((win) => {
-		const surface = win.surface as { appId?: string; view?: string };
-		const app = os.DATA.APP[surface.appId ?? ""];
-		const system = windowRole(win.id) === "system";
-		const name = app?.name ?? "";
-		return {
-			id: win.id,
-			title: (system && systemWindowTitle("system", surface.view, name)) || name,
-			logo: system ? undefined : app?.logo,
-			icon: system ? (isFinderWindow(win) ? "lucide-layout-grid" : "lucide-settings") : undefined,
-		};
-	}),
-);
+const tiles = computed(() => order.value.map(windowView));
 
 function step(back: boolean) {
 	if (!open.value) {
@@ -80,7 +67,7 @@ onBeforeUnmount(() => {
 				@click="choose(tile.id)"
 			>
 				<AppIconTile :size="64" radius="rounded-[14px]" glyph="size-[30px]" :logo="tile.logo" :icon="tile.icon" :label="tile.title" />
-				<span class="max-w-full truncate text-[12px] font-medium">{{ tile.title }}</span>
+				<span class="max-w-full truncate text-xs font-medium">{{ tile.detail }}</span>
 			</button>
 		</div>
 	</div>

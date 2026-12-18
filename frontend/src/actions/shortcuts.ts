@@ -21,6 +21,7 @@ export interface KeyChord {
   ctrlKey?: boolean
   shiftKey?: boolean
   altKey?: boolean
+  code?: string
 }
 
 // The modifiers we recognise, in the ONE canonical order a binding string is rebuilt into (so
@@ -39,9 +40,12 @@ const MODIFIER_ALIASES: Record<string, (typeof MODIFIER_ORDER)[number]> = {
 // The bare modifier keys — a keydown of one of these alone is not a shortcut.
 const MODIFIER_KEYS = new Set(['Meta', 'Control', 'Shift', 'Alt'])
 
-// The macOS glyph for each modifier, for the menu chip (formatShortcut). This is a macOS-style
-// shell, so ⌘ reads right on every platform even though `mod` runs as Ctrl off-mac.
-const MODIFIER_GLYPH: Record<string, string> = { mod: '⌘', alt: '⌥', shift: '⇧' }
+// How each modifier is written: as a glyph on a Mac, and as the name on the key elsewhere (the box's
+// own keyboard has a Ctrl key, not a ⌘).
+const MAC_GLYPH: Record<string, string> = { mod: '⌘', alt: '⌥', shift: '⇧' }
+const KEY_NAME: Record<string, string> = { mod: 'Ctrl', alt: 'Alt', shift: 'Shift' }
+const ARROWS: Record<string, string> = { arrowleft: '←', arrowright: '→', arrowup: '↑', arrowdown: '↓' }
+export const isMac = (): boolean => /mac|iphone|ipad/i.test(globalThis.navigator?.platform ?? '')
 
 // Normalise a key name to its canonical token: lower-cased, so a shifted letter ('K') and its
 // modifier flag stay independent (`mod+shift+k`, not `mod+K`).
@@ -75,17 +79,18 @@ export function eventBinding(event: KeyChord): string | null {
   if (event.metaKey || event.ctrlKey) parts.push('mod')
   if (event.altKey) parts.push('alt')
   if (event.shiftKey) parts.push('shift')
-  parts.push(normalizeKey(event.key))
+  // With Alt held a Mac types another character (⌥W is "∑"), so a letter is read off the key itself.
+  const letter = event.altKey && /^Key([A-Z])$/.exec(event.code ?? '')
+  parts.push(normalizeKey(letter ? letter[1] : event.key))
   return parts.join('+')
 }
 
-// A binding as macOS glyphs for the menu chip: modifiers as symbols, the key upper-cased — `mod+n`
-// → `⌘N`, `mod+shift+k` → `⌘⇧K`.
-export function formatShortcut(binding: string): string {
+// A binding for the menu chip: `mod+shift+k` is `⌘⇧K` on a Mac and `Ctrl+Shift+K` elsewhere.
+export function formatShortcut(binding: string, mac = isMac()): string {
   const tokens = canonicalBinding(binding).split('+')
   const key = tokens.pop() ?? ''
-  const modifiers = tokens.map((token) => MODIFIER_GLYPH[token] ?? token).join('')
-  return modifiers + key.toUpperCase()
+  const name = ARROWS[key] ?? key.toUpperCase()
+  return mac ? tokens.map((token) => MAC_GLYPH[token]).join('') + name : [...tokens.map((token) => KEY_NAME[token]), name].join('+')
 }
 
 // Fold commands into a binding→Command map, FIRST-SEEN WINS (first-party OS verbs lead in the

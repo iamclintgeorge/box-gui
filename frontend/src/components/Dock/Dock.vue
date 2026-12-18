@@ -77,7 +77,7 @@ const behind = computed(() => {
   const band = dockBand(dw, dh)
   return os.state.windows.some((w) => {
     const g = os.geoMap.value[w.id] || {}
-    if (g.min) return false
+    if (!os.isShown(w.id)) return false
     let x = g.x ?? 0,
       y = g.y ?? 0,
       ww = g.w ?? 0,

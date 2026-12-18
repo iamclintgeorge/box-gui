@@ -8,6 +8,7 @@ import { shouldShowDock } from './dock-visibility'
 import { windowRole } from '@/surface'
 import { resolveDrop, layoutDesktop, type Cell } from './grid'
 import { isPointOutside } from './dock-model'
+import { TOP_BOUND, tileAt, tileRect, type Rect, type Tile } from './tiling'
 import { usePlacements } from '@/placements'
 import type { Geo, OsWindow } from '@/types'
 
@@ -18,7 +19,7 @@ export type ResizeDir = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw'
 interface DragState { id: string; sx: number; sy: number; ox: number; oy: number }
 interface ResizeState { id: string; dir: ResizeDir; sx: number; sy: number; ox: number; oy: number; ow: number; oh: number }
 
-const MIN_W = 420, MIN_H = 300, TOP_BOUND = 34
+const MIN_W = 420, MIN_H = 300
 
 let topZ = 0
 let drag: DragState | null = null
@@ -69,23 +70,20 @@ const defSystemGeo = (i: number): Geo => ({ x: 290, y: 110, w: 780, h: 540, z: i
 // opens larger than Settings; also a singleton, so the by-index offset never applies.
 const defFinderGeo = (i: number): Geo => ({ x: 230, y: 96, w: 880, h: 580, z: i + 1, min: false, max: false })
 
-// How much of a window stays on screen when it is dragged past a side edge, and how close to a
-// screen edge the pointer must come to offer a snap.
-const KEEP_VISIBLE = 80, SNAP_MARGIN = 6
+// How much of a window stays on screen when it is dragged past a side edge.
+const KEEP_VISIBLE = 80
 
-export interface SnapTarget { edge: 'left' | 'right' | 'top'; x: number; y: number; w: number; h: number }
+export interface SnapTarget extends Rect { edge: Tile | 'top' }
 // The live window gesture, for rendering: windows animate their geometry except while `active`,
 // and `snap` is the outline the drag would land on if released now.
 export const gesture = reactive<{ active: boolean; snap: SnapTarget | null }>({ active: false, snap: null })
 
-// Where a drag released at this pointer position would snap: a side edge fills that half, the menu
-// bar maximizes. Null over the rest of the screen.
+// Where a drag released at this pointer position would snap: a side edge fills that half, a
+// corner that quarter, and the menu bar maximizes. Null over the rest of the screen.
 export function snapTarget(px: number, py: number, desktopW: number, desktopH: number): SnapTarget | null {
-  const y = TOP_BOUND, h = desktopH - TOP_BOUND, half = Math.round(desktopW / 2)
-  if (py < TOP_BOUND - 2) return { edge: 'top', x: 0, y, w: desktopW, h }
-  if (px <= SNAP_MARGIN) return { edge: 'left', x: 0, y, w: half, h }
-  if (px >= desktopW - SNAP_MARGIN) return { edge: 'right', x: desktopW - half, y, w: desktopW - half, h }
-  return null
+  const tile = tileAt(px, py, desktopW, desktopH)
+  if (py < TOP_BOUND - 2 && !tile) return { edge: 'top', x: 0, y: TOP_BOUND, w: desktopW, h: desktopH - TOP_BOUND }
+  return tile && { edge: tile, ...tileRect(tile, desktopW, desktopH) }
 }
 
 // A window the user placed may hang off the screen, as on macOS, but its title bar always stays
@@ -126,7 +124,8 @@ export const geoMap = computed<Record<string, Geo>>(() => {
       : w.id === 'finder' ? defFinderGeo(i) : defSystemGeo(i)
     const saved = state.geo[w.id] || {}
     const place = saved.x == null ? fitToDesktop : keepReachable
-    map[w.id] = place(Object.assign(base, saved), desktopRef.w, desktopRef.h)
+    const geo = place(Object.assign(base, saved), desktopRef.w, desktopRef.h)
+    map[w.id] = saved.tile ? { ...geo, ...tileRect(saved.tile, desktopRef.w, desktopRef.h) } : geo
   })
   return map
 })
@@ -138,10 +137,10 @@ export function setGeo(id: string, patch: Partial<Geo>): void {
 export function startDrag(id: string, e: PointerEvent): void {
   if (e.button != null && e.button !== 0) return
   const g = geoMap.value[id] || {}
-  if (g.max || (state.split && (state.split[0] === id || state.split[1] === id))) return
+  if (state.split && (state.split[0] === id || state.split[1] === id)) return
   e.preventDefault()
   capturePointer(e)
-  drag = { id, sx: e.clientX, sy: e.clientY, ox: g.x || 0, oy: g.y || 0 }
+  drag = { id, sx: e.clientX, sy: e.clientY, ox: g.max ? 0 : g.x || 0, oy: g.max ? TOP_BOUND : g.y || 0 }
   gesture.active = true
   document.body.style.userSelect = 'none'
 }
@@ -229,7 +228,7 @@ export function onPointerMove(e: PointerEvent): void {
   // page, or before capture took hold): end the gesture instead of letting the window stick.
   if ((drag || resize || iconDrag) && e.buttons === 0) { onPointerUp(); return }
   if (drag) moveWindow(drag, e)
-  else if (resize) setGeo(resize.id, resizePatch(resize, e))
+  else if (resize) setGeo(resize.id, { ...resizePatch(resize, e), tile: undefined })
   else if (iconDrag) {
     iconDragState.dx = e.clientX - iconDrag.sx; iconDragState.dy = e.clientY - iconDrag.sy
     // Always track the live cursor during an icon drag (even a no-ghost desktop-icon move), so the
@@ -240,26 +239,45 @@ export function onPointerMove(e: PointerEvent): void {
 
 function moveWindow(d: DragState, e: PointerEvent): void {
   const g = geoMap.value[d.id]
-  // Dragging a snapped window away gives it back its own size, under the same spot of its title bar.
-  if (g?.unsnapped && (Math.abs(e.clientX - d.sx) > 4 || Math.abs(e.clientY - d.sy) > 4)) {
-    d.ox = d.sx - Math.round(((d.sx - d.ox) / g.w) * g.unsnapped.w)
-    setGeo(d.id, { ...g.unsnapped, unsnapped: undefined })
+  // Dragging a maximized or snapped window away gives it back its own size, under the same spot of its
+  // title bar.
+  if (g?.max || g?.unsnapped) {
+    if (Math.abs(e.clientX - d.sx) <= 4 && Math.abs(e.clientY - d.sy) <= 4) return
+    const size = g.unsnapped ?? { w: g.w, h: g.h }
+    d.ox = d.sx - Math.round(((d.sx - d.ox) / (g.max ? desktopRef.w : g.w)) * size.w)
+    setGeo(d.id, { ...size, max: false, unsnapped: undefined, tile: undefined })
   }
   setGeo(d.id, { x: d.ox + (e.clientX - d.sx), y: Math.max(TOP_BOUND, d.oy + (e.clientY - d.sy)) })
   gesture.snap = snapTarget(e.clientX, e.clientY, desktopRef.w, desktopRef.h)
 }
 
-function snapWindow(id: string, target: SnapTarget): void {
+// Fill a half or a quarter of the screen. The window keeps the size it had before.
+export function tileWindow(id: string, tile: Tile): void {
   const g = geoMap.value[id]
   if (!g) return
+  setGeo(id, { ...tileRect(tile, desktopRef.w, desktopRef.h), tile, max: false, min: false, unsnapped: g.unsnapped ?? { w: g.w, h: g.h } })
+}
+// Back to its own size, in the middle of where it was.
+export function untileWindow(id: string): void {
+  const g = geoMap.value[id]
+  if (g?.max) setGeo(id, { max: false })
+  else if (g?.unsnapped) setGeo(id, { ...g.unsnapped, x: g.x + Math.round((g.w - g.unsnapped.w) / 2), tile: undefined, unsnapped: undefined })
+}
+
+function snapWindow(id: string, target: SnapTarget): void {
   // Maximizing keeps the window's own place to restore to, back on screen from where it was dropped.
   if (target.edge === 'top') setGeo(id, { max: true })
-  else setGeo(id, { x: target.x, y: target.y, w: target.w, h: target.h, unsnapped: g.unsnapped ?? { w: g.w, h: g.h } })
+  else tileWindow(id, target.edge)
+  snapped.forEach((listener) => listener(id, target.edge))
 }
+const snapped: ((id: string, edge: Tile | 'top') => void)[] = []
+// Called after a drag snapped a window, which is when the other half can be offered.
+export const onSnapped = (listener: (id: string, edge: Tile | 'top') => void): void => { snapped.push(listener) }
 
 export function onPointerUp(): void {
   if (drag || resize) {
-    if (drag && gesture.snap) snapWindow(drag.id, gesture.snap)
+    const landed = drag && gesture.snap ? { id: drag.id, target: gesture.snap } : null
+    if (landed) snapWindow(landed.id, landed.target)
     drag = null; resize = null; document.body.style.userSelect = ''
     gesture.active = false; gesture.snap = null
   }

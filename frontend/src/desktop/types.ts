@@ -124,6 +124,12 @@ export interface OsState {
   // noop). Transient like the other overlay flags; AboutDialog.vue reads its content live.
   aboutOpen: boolean
   preferences: Preferences
+  spaces: number // how many virtual desktops there are, and which one shows
+  space: number
+  overview: boolean // all windows spread out side by side
+  // The half of the screen being offered to another window, and the window that took the first half.
+  snapAssist: { tile: 'left' | 'right'; beside: string } | null
+  shortcutsOpen: boolean
   // Whether Box GUI may restart and shut down this machine (box/system.ts learns it).
   canPower: boolean
   // Logged-in display name for the dashboard greeting. Not seeded yet (the shell

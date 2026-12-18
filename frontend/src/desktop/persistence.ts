@@ -10,6 +10,7 @@ import { useRegistry, getMeta, knownApplet, workspaceForSlug } from '@/registry'
 import { state } from './state'
 import { syncTopZ } from './geometry'
 import { readPreferences } from './preferences'
+import { MAX_SPACES } from './spaces'
 import { HIST_CAP } from './windows'
 import { initialSurface, isBuiltin, windowRole, windowWorkspace } from '@/surface'
 import type { OsWindow, Surface, WorkingEntry } from '@/types'
@@ -72,7 +73,7 @@ export function serialize() {
     workingState: durableWorkingState(state.workingState),
     rowOpenTarget: state.rowOpenTarget, rememberWindowSize: state.rememberWindowSize,
     dockPosition: state.dockPosition, dockAutoHide: state.dockAutoHide,
-    preferences: state.preferences,
+    preferences: state.preferences, spaces: state.spaces, space: state.space,
   }
 }
 
@@ -118,6 +119,8 @@ export function hydrate(): boolean {
   state.dockPosition = ['bottom', 'left', 'right'].includes(blob.dockPosition) ? blob.dockPosition : 'left'
   state.dockAutoHide = blob.dockAutoHide !== false // default on
   state.preferences = readPreferences(blob.preferences)
+  state.spaces = Math.min(Math.max(Math.trunc(blob.spaces) || 1, 1), MAX_SPACES)
+  state.space = Math.min(Math.max(Math.trunc(blob.space) || 0, 0), state.spaces - 1)
   // Restore durable working-state slabs (ADR-0029). durableWorkingState re-applies the durable/
   // defined/app-window filter to the untrusted blob; keep only slabs whose window survived the
   // filter above, so a dropped window never leaves an orphan slab behind.
@@ -137,7 +140,7 @@ export function hydrate(): boolean {
 let saveTimer: ReturnType<typeof setTimeout> | undefined
 export function startAutosave(): void {
   watch(
-    () => [state.windows, state.geo, state.split, state.activeId, state.toggles, state.sidebarHidden, state.workingState, state.rowOpenTarget, state.rememberWindowSize, state.dockPosition, state.dockAutoHide, state.preferences],
+    () => [state.windows, state.geo, state.split, state.activeId, state.toggles, state.sidebarHidden, state.workingState, state.rowOpenTarget, state.rememberWindowSize, state.dockPosition, state.dockAutoHide, state.preferences, state.spaces, state.space],
     () => {
       clearTimeout(saveTimer)
       saveTimer = setTimeout(() => { try { localStorage.setItem(BLOB_KEY, JSON.stringify(serialize())) } catch { /* quota / private mode: skip */ } }, 250)

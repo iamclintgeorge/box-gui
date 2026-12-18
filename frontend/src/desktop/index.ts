@@ -27,6 +27,9 @@ import {
 import { openPalette, closePalette, paletteResults } from './palette'
 import { openAbout, closeAbout } from './about'
 import { setPreference } from './preferences'
+import { addSpace, goToSpace, isShown, moveToSpace, removeSpace, shownWindows, spaceOf } from './spaces'
+import { closeOverview, overviewPlaces, toggleOverview } from './overview'
+import { chooseForHalf, dismissSnapAssist, tileStep } from './snap-assist'
 import { isFullscreen, toggleFullscreen, fullscreenPromptOpen, dismissFullscreenPrompt } from './fullscreen'
 import { selectedRecords, setSelection, selectionKind } from './selection'
 import { selectIcon, setIconSelection, clearIconSelection, isIconSelected, selectedIcons, soleSelectedIcon } from './icon-selection'
@@ -65,6 +68,9 @@ export function useOS() {
     toggleSidebar, openAppSettings, closeAppSettings, setAppSettingsPane, enterSplit, exitSplit,
     setWallpaper, openSettings, closeSettings, setSettingsPane, openFinder, closeFinder, setFinderLocation, setRowOpenTarget, setRememberWindowSize, setDockPosition, setDockAutoHide, setPreference, tog, isOn, openPalette, closePalette, openAbout, closeAbout,
     setDesktopEl, setDockEl, desktopRef, syncDesktopSize,
+    // halves and quarters, the overview and virtual desktops
+    tileStep, chooseForHalf, dismissSnapAssist, overviewPlaces, toggleOverview, closeOverview,
+    addSpace, goToSpace, isShown, moveToSpace, removeSpace, shownWindows, spaceOf,
     // browser fullscreen (edge-to-edge, no browser chrome) — the "Enter full screen" action,
     // plus the prompt shown when the green button leaves the bar up
     isFullscreen, toggleFullscreen, fullscreenPromptOpen, dismissFullscreenPrompt,

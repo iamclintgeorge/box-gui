@@ -6,7 +6,7 @@
 // the ONE menuOptions path — no menu is special (File was the first migrated; now none are literal).
 import { invoke } from './contributions'
 import { formatShortcut } from './shortcuts'
-import { suppressedPowerCommands, suppressedToggleCommands } from './menu-contributions'
+import { suppressedPowerCommands, suppressedToggleCommands, suppressedWindowCommands } from './menu-contributions'
 import { suppressedPlacementCommands } from './placement-verbs'
 import { projectRegion } from './project'
 import { FILE_REGION, APP_REGION, VIEW_REGION, WINDOW_REGION } from './regions'
@@ -92,7 +92,7 @@ function warnScopeDishonesty(regionId: string, live: ResolvedAction[]): void {
 // by state so only the live verb of each pair renders — a per-command suppression that only touches
 // the commands it names, so passing the union to every menu is harmless.
 export function menuOptions(regionId: string, os: OsStore): MenuGroup[] {
-  const dead = new Set([...suppressedPlacementCommands(os), ...suppressedToggleCommands(os), ...suppressedPowerCommands(os)])
+  const dead = new Set([...suppressedPlacementCommands(os), ...suppressedToggleCommands(os), ...suppressedPowerCommands(os), ...suppressedWindowCommands(os)])
   // The live-selected radio options (a checkmark). Command-id-keyed like `dead`, so passing it to
   // every menu is harmless — only the Theme options' ids ever match (the System menu).
   const selected = liveSelection()

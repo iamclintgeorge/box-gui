@@ -25,6 +25,9 @@ import AppSwitcher from "./box/AppSwitcher.vue";
 import IdleWarning from "./box/IdleWarning.vue";
 import { isReloading } from "./box/reload";
 import SnapPreview from "./components/SnapPreview.vue";
+import SnapAssist from "./components/SnapAssist.vue";
+import Overview from "./components/Overview.vue";
+import ShortcutsDialog from "./components/ShortcutsDialog.vue";
 import { MenuBar } from "./components/MenuBar";
 import { Dock } from "./components/Dock";
 import { OSWindow, CloseConfirmDialog } from "./components/Window";
@@ -378,6 +381,9 @@ onBeforeUnmount(() => {
 			</div>
 		</OSContextMenu>
 
+		<!-- the overview dims the wallpaper and icons, under the windows -->
+		<div v-if="os.state.overview" class="absolute inset-0 z-[1] bg-black/45 backdrop-blur-sm"></div>
+
 		<!-- windows -->
 		<OSWindow v-for="w in os.state.windows" :key="w.id" :win="w" />
 
@@ -391,12 +397,15 @@ onBeforeUnmount(() => {
 		</button>
 
 		<SnapPreview />
+		<SnapAssist v-if="os.state.snapAssist" />
+		<Overview v-if="os.state.overview" />
 		<MenuBar />
 		<Dock />
 		<CommandPalette />
 		<AppSwitcher />
 		<CloseConfirmDialog />
 		<AboutDialog />
+		<ShortcutsDialog />
 		<AppIconDialog />
 		<FullscreenPrompt />
 		<PrintDialog />

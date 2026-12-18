@@ -28,6 +28,11 @@ export const state = reactive<OsState>({
   closeConfirm: null, // winId awaiting an unsaved-changes close confirm (ADR-0029), else null
   preferences: { autoLockMinutes: 30, doNotDisturb: false }, // the same as DEFAULT_PREFERENCES
   canPower: false,
+  spaces: 1,
+  space: 0,
+  overview: false,
+  snapAssist: null,
+  shortcutsOpen: false,
   aboutOpen: false, // the About-this-workspace dialog (ADR-0039), else closed
 })
 

@@ -7,6 +7,7 @@ import { appForDoctype, soleWorkspace, workspaceForDoctype } from '@/registry'
 import { recordRecent } from '@/recents'
 import { useWallpapers, wallpaperSelection, setSelection } from '@/wallpapers'
 import { bumpZ, geoMap, setGeo } from './geometry'
+import { isShown, shownWindows, topShown } from './spaces'
 import { state } from './state'
 import {
   dashboardSurface, listSurface, formSurface, appSettingsSurface, settingsSurface, finderSurface, appletSurface,
@@ -145,7 +146,7 @@ function spawnWindow(id: string, appId: string, surface: Surface | null): OsWind
 // instance reads as visibly distinct from the window already on screen.
 function applyOpenSize(id: string, isExtra: boolean): void {
   if (!state.rememberWindowSize || isExtra) delete state.geo[id]
-  setGeo(id, { z: bumpZ(), min: false })
+  setGeo(id, { z: bumpZ(), min: false, space: state.space })
 }
 
 // Focus-or-create a window for an app, giving it `surface` if provided.
@@ -394,15 +395,11 @@ export function closeWin(id: string) {
     // Fall back to the top-most still-visible window only; never un-minimize a
     // hidden one. If nothing visible remains, focus clears to the bare desktop
     // and the route settles on /os/ (the focusSig watcher mirrors activeId).
-    let top: string | null = null, tz = -1
-    state.windows.forEach((w) => {
-      const g = geoMap.value[w.id] || {}
-      if (g.min) return
-      if ((g.z || 0) >= tz) { tz = g.z || 0; top = w.id }
-    })
+    const top = topShown()
     state.activeId = top
     if (top) setGeo(top, { z: bumpZ() })
   }
+  if (state.snapAssist?.beside === id) state.snapAssist = null
   if (state.split && (state.split[0] === id || state.split[1] === id)) state.split = null
 }
 
@@ -412,13 +409,7 @@ export function minimizeWin(id: string) {
   // Minimizing the active window hands focus to the top-most still-visible window
   // (the route mirrors the new activeId via focusSig); if nothing else is visible,
   // focus clears to the bare desktop.
-  let top: string | null = null, tz = -1
-  state.windows.forEach((w) => {
-    if (w.id === id) return
-    const g = geoMap.value[w.id] || {}
-    if (g.min) return
-    if ((g.z || 0) >= tz) { tz = g.z || 0; top = w.id }
-  })
+  const top = topShown(id)
   state.activeId = top
   if (top) setGeo(top, { z: bumpZ() })
 }
@@ -429,7 +420,7 @@ export function minimizeWin(id: string) {
 // when other windows sit behind it.
 export function clearFocus() {
   state.windows.forEach((w) => {
-    if (!(geoMap.value[w.id] || {}).min) setGeo(w.id, { min: true })
+    if (isShown(w.id)) setGeo(w.id, { min: true })
   })
   state.activeId = null
 }
@@ -446,7 +437,7 @@ export function openAppSettings(appId: string, pane = 'General') {
   const w = state.windows.find((x) => x.id === id)
   if (!w) state.windows.push({ id, surface: appSettingsSurface(appId, pane) })
   else if (isBuiltin(w.surface)) w.surface.params = { pane }
-  setGeo(id, { z, min: false })
+  setGeo(id, { z, min: false, space: state.space })
   state.activeId = id
   state.menu = null
 }
@@ -458,7 +449,7 @@ export const setAppSettingsPane = (id: string, pane: string) => {
 
 // ---- split view --------------------------------------------------------------
 export function enterSplit() {
-  const apps = state.windows.filter((w) => !(geoMap.value[w.id] || {}).min)
+  const apps = shownWindows()
   if (apps.length < 2) return
   const sorted = [...apps].sort((a, b) => ((geoMap.value[b.id] || {}).z || 0) - ((geoMap.value[a.id] || {}).z || 0))
   state.split = [sorted[1].id, sorted[0].id]
@@ -491,7 +482,7 @@ export function openSettings(pane = 'General') {
   const w = state.windows.find((x) => x.id === id)
   if (!w) state.windows.push({ id, surface: settingsSurface(pane) })
   else if (isBuiltin(w.surface)) w.surface.params = { pane }
-  setGeo(id, { z, min: false })
+  setGeo(id, { z, min: false, space: state.space })
   state.activeId = id
   state.menu = null
 }
@@ -512,7 +503,7 @@ export function openFinder(location = 'Applications') {
   const w = state.windows.find((x) => x.id === id)
   if (!w) state.windows.push({ id, surface: finderSurface(location) })
   else if (isBuiltin(w.surface)) w.surface.params = { location }
-  setGeo(id, { z, min: false })
+  setGeo(id, { z, min: false, space: state.space })
   state.activeId = id
   state.menu = null
   state.paletteOpen = false
