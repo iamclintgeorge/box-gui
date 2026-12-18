@@ -13,8 +13,12 @@ def test_pilot_and_harbor_under_the_box_domain_with_their_logos():
 
 
 def test_harbor_apps_under_the_apps_subdomain():
-    (immich,) = harbor_apps(Settings(), [{"name": "immich"}])
+    immich, n8n = harbor_apps(
+        Settings(),
+        [{"name": "immich", "proxy_port": 2283}, {"name": "n8n", "ports": [5678]}],
+    )
     assert (immich["id"], immich["url"]) == ("box-app-immich", "http://immich.apps.box.localhost/")
+    assert n8n["url"] == "http://n8n.apps.box.localhost:5678/"
 
 
 def test_settings_read_from_environment():

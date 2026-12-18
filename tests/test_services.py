@@ -102,13 +102,18 @@ def test_harbor_login_returns_its_session_or_none():
         assert Harbor("http://harbor").login("wrong") is None
 
 
-def test_harbor_web_apps_are_running_apps_with_a_web_port():
+def test_harbor_web_apps_have_a_name_or_answer_on_their_port():
     deployments = {
         "data": [
-            {"name": "immich", "status": "running", "proxy_port": 2283},
-            {"name": "worker", "status": "running", "proxy_port": 0},
-            {"name": "n8n", "status": "stopped", "proxy_port": 5678},
+            {"name": "immich", "status": "running", "proxy_port": 2283, "ports": []},
+            {"name": "firefox", "status": "running", "proxy_port": 0, "ports": [5800]},
+            {"name": "db", "status": "running", "proxy_port": 0, "ports": [5432]},
+            {"name": "worker", "status": "running", "proxy_port": 0, "ports": []},
+            {"name": "n8n", "status": "stopped", "proxy_port": 0, "ports": [5678]},
         ]
     }
-    with mock.patch("box_gui.harbor.request_json", return_value=(200, headers(), deployments)):
-        assert [app["name"] for app in Harbor("http://harbor").web_apps("h1")] == ["immich"]
+    with (
+        mock.patch("box_gui.harbor.request_json", return_value=(200, headers(), deployments)),
+        mock.patch("box_gui.harbor.answers_http", side_effect=lambda port: port == 5800),
+    ):
+        assert [app["name"] for app in Harbor("http://harbor").web_apps("h1")] == ["immich", "firefox"]

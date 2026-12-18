@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import http.client
+from concurrent.futures import ThreadPoolExecutor
+
 from box_gui.http import cookie_from, request_json
 
 HARBOR_COOKIE = "harbor_sid"
@@ -10,6 +13,7 @@ HARBOR_COOKIE = "harbor_sid"
 class Harbor:
     def __init__(self, api_url: str):
         self.api_url = api_url.rstrip("/")
+        self._answered: set[tuple] = set()
 
     def login(self, password: str) -> str | None:
         """Harbor's session cookie, or None when Harbor is not running or refuses the password."""
@@ -26,13 +30,41 @@ class Harbor:
             "GET", f"{self.api_url}/api/v1/deployments", headers={"Cookie": f"{HARBOR_COOKIE}={harbor_sid}"}
         )
         deployments = payload.get("data") if isinstance(payload, dict) else None
-        return [
-            app
-            for app in deployments or []
-            if isinstance(app, dict) and app.get("status") == "running" and app.get("proxy_port")
+        running = [
+            app for app in deployments or [] if isinstance(app, dict) and app.get("status") == "running"
         ]
+        if not running:
+            return []
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            return [
+                app for app, is_web in zip(running, pool.map(self.is_web_app, running), strict=True) if is_web
+            ]
+
+    def is_web_app(self, app: dict) -> bool:
+        """Served by name through nginx, or answering HTTP on its own port. Asked until it answers
+        once: an app that is still starting joins the desktop when it is ready."""
+        if app.get("proxy_port"):
+            return True
+        if not app.get("ports"):
+            return False
+        key = (app.get("name"), app["ports"][0], app.get("updated_at"))
+        if key not in self._answered and answers_http(app["ports"][0]):
+            self._answered.add(key)
+        return key in self._answered
 
     def logout(self, harbor_sid: str) -> None:
         request_json(
             "DELETE", f"{self.api_url}/api/v1/session", {}, {"Cookie": f"{HARBOR_COOKIE}={harbor_sid}"}
         )
+
+
+def answers_http(port: int) -> bool:
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=1.5)
+    try:
+        connection.request("GET", "/")
+        connection.getresponse()
+        return True
+    except (OSError, http.client.HTTPException):
+        return False
+    finally:
+        connection.close()
