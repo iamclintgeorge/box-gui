@@ -15,7 +15,12 @@ export function selectIcon(key: string, opts: { additive?: boolean } = {}): void
   else state.iconSelection = [...state.iconSelection, key]
 }
 
-// Drop the whole icon selection — a plain left-click on empty wallpaper deselects everything,
+// Replace the whole selection at once — what a marquee drag does on every move.
+export function setIconSelection(keys: string[]): void {
+  state.iconSelection = keys
+}
+
+// Drop the whole icon selection — a plain left-press on empty wallpaper deselects everything,
 // like clicking the Finder desktop background. Idempotent: clearing an empty selection is a no-op.
 export function clearIconSelection(): void {
   state.iconSelection = []
@@ -26,7 +31,7 @@ export function isIconSelected(key: string): boolean {
   return state.iconSelection.includes(key)
 }
 
-// The current selected icon keys — the READ model a later multi-move/delete layer acts on.
+// The current selected icon keys — what a group move, open or remove acts on.
 export function selectedIcons(): string[] {
   return state.iconSelection
 }

@@ -26,6 +26,11 @@ export function rowsPerColumn(desktopHeight: number): number {
   return Math.max(1, Math.floor((desktopHeight - INSET_TOP) / CELL_H))
 }
 
+// The leftmost column that still fits on the screen.
+function lastColumn(desktopWidth: number): number {
+  return Math.max(0, Math.floor((desktopWidth - INSET_RIGHT) / CELL_W) - 1)
+}
+
 // Project a cell to the top-left pixel of its icon button. Column anchors from the right edge:
 // the rightmost column (0) sits at desktopWidth - INSET_RIGHT - CELL_W, each further column one
 // CELL_W left. Row anchors from the top. This is the only place pixels are computed.
@@ -37,16 +42,16 @@ export function cellToPixel(cell: Cell, desktopWidth: number): Pixel {
 }
 
 // Snap a pointer drop (top-left of the dragged icon, in desktop-local pixels) to the nearest grid
-// cell. Inverse of cellToPixel; clamped so a drop off the top/right edge lands in the first cell.
+// cell. Inverse of cellToPixel; clamped so a drop off any edge lands in the nearest cell on screen.
 export function snapToCell(px: Pixel, desktopWidth: number, desktopHeight: number): Cell {
   const column = Math.round((desktopWidth - INSET_RIGHT - CELL_W - px.x) / CELL_W)
   const row = Math.round((px.y - INSET_TOP) / CELL_H)
   const maxRow = rowsPerColumn(desktopHeight) - 1
-  return { column: Math.max(0, column), row: Math.max(0, Math.min(maxRow, row)) }
+  return { column: Math.max(0, Math.min(lastColumn(desktopWidth), column)), row: Math.max(0, Math.min(maxRow, row)) }
 }
 
 // A stable key for a cell, for occupancy lookups.
-const cellKey = (c: Cell): string => c.column + ',' + c.row
+export const cellKey = (c: Cell): string => c.column + ',' + c.row
 
 // Walk the grid in a deterministic order (row by row within a column, then the next column) and
 // return the first cell not in `taken`. Used both to flow a collided drop to a free cell and to
@@ -63,12 +68,38 @@ export function nextFreeCell(taken: Set<string>, desktopHeight: number, start: C
   return start // grid full (unreachable for any realistic desktop)
 }
 
+// The free cell for a drop at `start`: the next one along, or the first on the desktop when the columns
+// after it are full, so a drop by the left edge never flows off the screen.
+export function freeCellFrom(start: Cell, taken: Set<string>, desktopWidth: number, desktopHeight: number): Cell {
+  const cell = nextFreeCell(taken, desktopHeight, start)
+  return cell.column <= lastColumn(desktopWidth) ? cell : nextFreeCell(taken, desktopHeight)
+}
+
 // Resolve the dropped icon's target cell: snap the drop, then if that cell is already taken by
 // ANOTHER pin, deterministically flow to the next free cell. `occupied` is every OTHER pin's cell.
 export function resolveDrop(px: Pixel, occupied: Cell[], desktopWidth: number, desktopHeight: number): Cell {
   const taken = new Set(occupied.map(cellKey))
-  const snapped = snapToCell(px, desktopWidth, desktopHeight)
-  return taken.has(cellKey(snapped)) ? nextFreeCell(taken, desktopHeight, snapped) : snapped
+  return freeCellFrom(snapToCell(px, desktopWidth, desktopHeight), taken, desktopWidth, desktopHeight)
+}
+
+// Move several icons together: `px` is where the first one was dropped. The group keeps its shape and
+// stops at the screen edges; an icon that lands on a taken cell flows to the next free one.
+export function resolveGroupDrop(cells: Cell[], px: Pixel, occupied: Cell[], desktopWidth: number, desktopHeight: number): Cell[] {
+  const target = snapToCell(px, desktopWidth, desktopHeight)
+  const columns = shiftWithin(cells.map((c) => c.column), target.column - cells[0].column, lastColumn(desktopWidth))
+  const rows = shiftWithin(cells.map((c) => c.row), target.row - cells[0].row, rowsPerColumn(desktopHeight) - 1)
+  const taken = new Set(occupied.map(cellKey))
+  return columns.map((column, i) => {
+    const cell = freeCellFrom({ column, row: rows[i] }, taken, desktopWidth, desktopHeight)
+    taken.add(cellKey(cell))
+    return cell
+  })
+}
+
+// Shift every value by the same amount, or by as much of it as keeps them all within 0..last.
+function shiftWithin(values: number[], by: number, last: number): number[] {
+  const shift = Math.max(-Math.min(...values), Math.min(last - Math.max(...values), by))
+  return values.map((value) => value + shift)
 }
 
 // Assign a concrete cell to every desktop pin, in resolved-list order: a pin with a stored cell

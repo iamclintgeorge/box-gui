@@ -10,12 +10,15 @@ import { ToastProvider } from "frappe-ui";
 import { useTheme } from "@/appearance/theme";
 import { useOS } from "@/desktop";
 import { desktopContextItems, dispatchShortcut } from "@/actions";
-import { cellToPixel, layoutDesktop, CELL_W, DESKTOP_ICON } from "@/desktop/grid";
-import { dockInsertPlan } from "@/desktop/dock-model";
+import { cellToPixel, layoutDesktop, resolveGroupDrop, CELL_W, DESKTOP_ICON, type Cell, type Pixel } from "@/desktop/grid";
+import { Marquee } from "@/desktop/marquee";
 import { usePlacements, placementView, defaultLabel, writePlacementOverride } from "@/placements";
-import { tileMenuOptions } from "@/placements/tile-menu";
+import { groupMenuOptions, tileMenuOptions } from "@/placements/tile-menu";
+import { dropOnDock } from "@/placements/dock-drop";
+import type { ContextMenuOption } from "./components/OSContextMenu.vue";
 import type { SurfaceRef, ResolvedPlacement } from "@/types";
 import { dirtyWindows } from "@/desktop/working-state";
+import MarqueeBox from "./components/MarqueeBox.vue";
 import AppIconTile from "./components/AppIconTile.vue";
 import AppIconDialog from "./box/AppIconDialog.vue";
 import AppSwitcher from "./box/AppSwitcher.vue";
@@ -75,7 +78,7 @@ const desktopIcons = computed<DesktopIcon[]>(() => {
 		const view = placementView(p);
 		const cell = cells[i];
 		const px = cellToPixel(cell, desktop.w);
-		const dragging = drag.key === view.key;
+		const dragging = isDragged(view.key);
 		return {
 			...view,
 			cell,
@@ -85,6 +88,34 @@ const desktopIcons = computed<DesktopIcon[]>(() => {
 		};
 	});
 });
+
+// The icons moving with the pressed one. Pressing a selected icon drags the whole selection, as in
+// the Finder; the pressed icon is first, because the others keep their place relative to it.
+const dragGroup = ref<string[]>([]);
+const isDragged = (key: string) => os.iconDragState.key !== null && dragGroup.value.includes(key);
+function iconGroup(di: DesktopIcon): DesktopIcon[] {
+	const others = desktopIcons.value.filter((o) => o.key !== di.key && os.isIconSelected(o.key));
+	return os.isIconSelected(di.key) ? [di, ...others] : [di];
+}
+
+const marquee = new Marquee({
+	area: () => os.desktopRef.el,
+	itemAttribute: "data-desktop-icon",
+	selected: os.selectedIcons,
+	select: os.setIconSelection,
+});
+const marqueeBox = marquee.box;
+
+// A right-click on an icon outside the selection selects it first, so the menu is always about what
+// is highlighted.
+function onIconContextMenu(di: DesktopIcon): void {
+	if (!os.isIconSelected(di.key)) os.selectIcon(di.key);
+}
+function iconMenu(di: DesktopIcon): ContextMenuOption[] {
+	const group = iconGroup(di);
+	if (group.length > 1) return groupMenuOptions(group.map((o) => o.pin));
+	return tileMenuOptions(di.pin, { onRename: () => startRename(di) });
+}
 
 // Press-and-drag a desktop icon: hand the icon's current top-left and every OTHER pin's cell to the
 // pointer loop, which on release snaps to a grid cell and calls back here to persist the move as a
@@ -101,29 +132,31 @@ function onIconPointerDown(di: DesktopIcon, e: PointerEvent): void {
 	// (re)select: only when this icon was already the sole selection and the press hit its name.
 	const armRename = !additive && os.soleSelectedIcon() === di.key && isLabelTarget(e.target);
 	// Select on PRESS (Finder-style), not on release — the highlight must appear the instant you
-	// click, and stay lit while you drag. A plain press replaces; Cmd/Ctrl or Shift toggles.
-	os.selectIcon(di.key, { additive });
+	// click, and stay lit while you drag. A plain press replaces; Cmd/Ctrl or Shift toggles. A plain
+	// press on one of several selected icons may start a group drag, so it replaces only on release.
+	const keepsGroup = !additive && os.isIconSelected(di.key);
+	if (!keepsGroup) os.selectIcon(di.key, { additive });
+	const group = iconGroup(di);
+	dragGroup.value = group.map((o) => o.key);
 	const px = cellToPixel(di.cell, desktop.w);
-	const occupied = desktopIcons.value.filter((o) => o.key !== di.key).map((o) => o.cell);
-	os.startIconDrag(di.key, px.x, px.y, occupied, (cell, moved, drop) => {
+	const occupied = desktopIcons.value.filter((o) => !dragGroup.value.includes(o.key)).map((o) => o.cell);
+	os.startIconDrag(di.key, px.x, px.y, occupied, (_cell, moved, drop) => {
 		// A real move persists a User-layer position override (the frontend's only write path). Dragged
 		// onto the DOCK, it adds a dock pin (the desktop icon stays put); otherwise it snaps to a desktop
 		// cell. A press that didn't move on an already-focused label arms rename — after a beat, so a
 		// double-click (which opens) can cancel it first; the delay disambiguates single- from double-click.
-		if (moved && os.droppedOnDock(drop)) insertDockPin(di.ref);
-		else if (moved) writePlacementOverride({ region: "desktop", ref: di.ref, position: cell });
-		else if (armRename) renameTimer = window.setTimeout(() => startRename(di), 250);
+		const { dx, dy } = os.iconDragState;
+		dragGroup.value = [];
+		if (moved && os.droppedOnDock(drop)) return dropOnDock(group.map((o) => o.ref));
+		if (moved) return moveIcons(group, { x: px.x + dx, y: px.y + dy }, occupied);
+		if (keepsGroup) os.selectIcon(di.key);
+		if (armRename) renameTimer = window.setTimeout(() => startRename(di), 250);
 	}, e);
 }
 
-// Pin a desktop icon dragged onto the dock at the slot Dock.vue previewed (os.dockDrop.index, set as
-// the ghost crossed the tiles), falling back to the end. dockInsertPlan re-orders every shifted pin,
-// so the tile lands where the parting gap previewed it — the same insert path a Finder drag-out uses.
-function insertDockPin(ref: SurfaceRef): void {
-	const dock = usePlacements().dock();
-	const plan = dockInsertPlan(dock, os.dockDrop.index ?? dock.length);
-	for (const { placement, order } of plan.moved) writePlacementOverride({ region: "dock", ref: placement.ref, position: { order } });
-	writePlacementOverride({ region: "dock", ref, position: { order: plan.newOrder } });
+function moveIcons(group: DesktopIcon[], px: Pixel, occupied: Cell[]): void {
+	const cells = resolveGroupDrop(group.map((o) => o.cell), px, occupied, desktop.w, desktop.h);
+	group.forEach((o, i) => writePlacementOverride({ region: "desktop", ref: o.ref, position: cells[i] }));
 }
 
 // The rename gesture: a click on a focused icon's label (armed above) opens the editor after a short
@@ -284,39 +317,44 @@ onBeforeUnmount(() => {
        window/chrome z-index stays local. That same sandbox means popovers
        portaled to <body> can't reliably paint above the desktop, so reka-ui
        popovers (frappe-ui Dropdown, …) are portaled into #os-popover-layer
-       below, which sits at the top of the desktop's own z-index scale. -->
+       below, which sits at the top of the desktop's own z-index scale.
+       overflow-clip, not hidden: focusing something in a window that hangs off the
+       screen would scroll a hidden-overflow desktop out of place. -->
 	<div
 		:ref="(el) => os.setDesktopEl(el as HTMLElement | null)"
 		:data-active-window="os.state.activeId || ''"
-		class="relative h-screen w-full overflow-hidden bg-surface-gray-3 text-ink-gray-8 [font-family:var(--font-sans)] isolate"
+		class="relative h-screen w-full overflow-clip bg-surface-gray-3 text-ink-gray-8 [font-family:var(--font-sans)] isolate"
 	>
 		<!-- wallpaper — right-click opens the desktop menu (OSContextMenu, one shell-wide primitive) -->
 		<OSContextMenu :options="desktopMenuItems">
-			<!-- a plain left-click on empty wallpaper clears the icon selection (Finder-style); a
-			     right-click opens the menu and fires `contextmenu`, not `click`, so the menu is safe -->
-			<div class="absolute inset-0 z-0" :style="wpStyle" @click="os.clearIconSelection()"></div>
+			<!-- a left press on empty wallpaper clears the icon selection and starts a marquee; the
+			     marquee ignores the right button, so the menu keeps the selection -->
+			<div class="absolute inset-0 z-0" :style="wpStyle" @pointerdown="marquee.begin($event)"></div>
 		</OSContextMenu>
+		<MarqueeBox :box="marqueeBox" on-wallpaper />
 
 		<!-- desktop icons: edge-anchored grid cells (ADR-0023), each absolutely positioned at its
 		     cell's projected pixel; drag snaps to a cell and writes a User-layer override. -->
 		<OSContextMenu
 			v-for="di in desktopIcons"
 			:key="di.key"
-			:options="tileMenuOptions(di.pin, { onRename: () => startRename(di) })"
+			:options="iconMenu(di)"
 		>
 			<div
+				:data-desktop-icon="di.key"
 				class="absolute z-[1] flex flex-col items-center gap-[5px] rounded-6 border-none px-0.5 py-1.5"
 				:class="[
-					os.iconDragState.key === di.key ? 'z-[2] cursor-grabbing opacity-90' : '',
+					isDragged(di.key) ? 'z-[2] cursor-grabbing opacity-90' : '',
 					os.isIconSelected(di.key) ? '' : 'hover:bg-[var(--surface-alpha-white-3)]',
 				]"
 				:style="{
 					left: di.x + 'px',
 					top: di.y + 'px',
 					width: CELL_W - 14 + 'px',
-					...(os.isIconSelected(di.key) && os.iconDragState.key !== di.key ? iconSelectedStyle : {}),
+					...(os.isIconSelected(di.key) && !isDragged(di.key) ? iconSelectedStyle : {}),
 				}"
 				@pointerdown="onIconPointerDown(di, $event)"
+				@contextmenu="onIconContextMenu(di)"
 				@dblclick="onIconDblClick(di)"
 			>
 				<AppIconTile :size="DESKTOP_ICON" radius="rounded-[12px]" glyph="size-[24px]" :logo="di.logo" :icon="di.icon" :label="di.label" />
@@ -376,6 +414,10 @@ onBeforeUnmount(() => {
 			}"
 		>
 			<AppIconTile :size="DESKTOP_ICON" radius="rounded-[12px]" glyph="size-[24px]" :logo="os.dragGhost.view.logo" :icon="os.dragGhost.view.icon" :label="os.dragGhost.view.label" />
+			<span
+				v-if="(os.dragGhost.view.count ?? 1) > 1"
+				class="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-content-center rounded-full bg-surface-gray-10 px-1 text-xs text-ink-base"
+			>{{ os.dragGhost.view.count }}</span>
 		</div>
 	</div>
 </template>

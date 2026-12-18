@@ -21,6 +21,28 @@ export function finderTileMenuOptions(item: FinderItem, os: OsStore): ContextMen
   ]
 }
 
+// The menu for several selected tiles. Adding skips the ones that are already there, so a mixed
+// selection never moves an icon the user has placed.
+export function finderGroupMenuOptions(items: FinderItem[], os: OsStore): ContextMenuOption[] {
+  return [
+    { label: `Open ${items.length} Items`, icon: 'lucide-app-window', onClick: () => items.forEach((item) => openRef(item.ref)) },
+    { separator: true },
+    groupRegionItem('desktop', items, os),
+    groupRegionItem('dock', items, os),
+  ]
+}
+
+function groupRegionItem(region: PlacementRegion, items: FinderItem[], os: OsStore): ContextMenuOption {
+  const unpinned = items.filter((item) => !isPinned(region, item.ref))
+  const add = (item: FinderItem) => (region === 'desktop' ? pinToDesktop(item.ref, os.desktopRef.h) : pinToDock(item.ref))
+  return {
+    label: region === 'desktop' ? 'Add to Desktop' : 'Add to Dock',
+    icon: regionIcon(region),
+    disabled: !unpinned.length,
+    onClick: () => unpinned.forEach(add),
+  }
+}
+
 // One region's pin verb: "Remove from …" when the reference is already pinned there (the same
 // own-vs-inherited remove path the menu-bar verb uses), else "Add to …" into the next free slot.
 function regionItem(region: PlacementRegion, ref: SurfaceRef, os: OsStore): ContextMenuOption {

@@ -40,7 +40,8 @@ export const iconDragState = reactive<{ key: string | null; dx: number; dy: numb
 // #04) that has no on-desktop element of its own to follow the cursor — unlike a desktop-icon MOVE,
 // which lifts its own rendered tile and needs no ghost. `view` is null except during such a create-
 // drag; `x/y` are live client coordinates so App.vue can paint the ghost right under the pointer.
-export interface DragGhostView { label: string; logo?: string; icon?: string }
+// `count` is how many tiles are being dragged together, shown as a badge on the ghost.
+export interface DragGhostView { label: string; logo?: string; icon?: string; count?: number }
 export const dragGhost = reactive<{ view: DragGhostView | null; x: number; y: number }>({ view: null, x: 0, y: 0 })
 // The live dock-insertion index a drag hovering the dock would drop at (null when none). Dock.vue
 // computes it as the cursor crosses tile midpoints; an incoming Finder/desktop drop reads it to pin
