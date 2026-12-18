@@ -3,11 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Frappe OS</title>
-  <!-- Desktop PWA: makes /os installable in its own standalone window. The service
-       worker is registered from main.ts (production only). -->
-  <link rel="manifest" href="/os/manifest.json" />
-  <link rel="icon" href="/assets/frappe_os/images/os-icon-192.png" />
+  <title>Frappe Box</title>
+  <link rel="icon" href="/_box/images/box.svg" />
   <!-- Title-bar/chrome color follows the system light/dark theme. Used by the browser for any
        drawn chrome (the standalone fallback bar when window-controls-overlay isn't active, e.g.
        fullscreen or unsupported browsers). With WCO active the app draws the strip itself. -->
@@ -28,11 +25,6 @@
 </head>
 <body>
   <div id="app"></div>
-  <script type="text/javascript">
-    // Stays literal `{{ csrf_token }}` in pure Vite dev (no jinja); replaced when
-    // served through www/os.py. boot.js / api.js treat an unrendered token as empty.
-    window.csrf_token = '{{ csrf_token }}'
-  </script>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
