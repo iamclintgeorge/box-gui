@@ -174,6 +174,14 @@ export async function createDoc(
   return (await parse(res)).data
 }
 
+export async function deleteDoc(doctype: string, name: string): Promise<void> {
+  const res = await fetch(`/api/resource/${encodeURIComponent(doctype)}/${encodeURIComponent(name)}`, {
+    method: 'DELETE',
+    headers: { Accept: 'application/json', 'X-Frappe-CSRF-Token': getCsrf() },
+  })
+  await parse(res)
+}
+
 // The live, permission-checked doctype meta (ADR-0028): lean field descriptors grouped by Section
 // Break, the indicator spec, create/write permissions, the `os/` manifest, and the doctype's
 // scoped contributions. See DoctypeMetaPayload for the casing boundary this response straddles.

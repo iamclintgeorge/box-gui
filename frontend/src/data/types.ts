@@ -57,6 +57,7 @@ export interface DoctypeMetaPayload {
   indicator: IndicatorSpec | null
   can_create: boolean
   can_write: boolean
+  can_delete?: boolean
   // Lean field descriptors grouped by Section Break — the form-layout raw material.
   fields: DoctypeField[]
   // The doctype's co-located `os/` manifest (ADR-0030), carried as data for the view to read;

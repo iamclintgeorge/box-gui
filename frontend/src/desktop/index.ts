@@ -19,8 +19,8 @@ import {
 } from './geometry'
 import {
   presenceFor, winBack, winFwd,
-  openApp, newAppWindow, openListGlobal, openRecordGlobal, openWorkspace, openApplet, openSurface, openRef, openList, openRecordInline, openRecordNewWindow, openNew, openAspect, openRow, goHome,
-  focusWin, activateWin, restoreWin, closeWin, requestCloseWin, confirmCloseWin, cancelCloseWin, minimizeWin, clearFocus, toggleZoom,
+  openApp, newAppWindow, openListGlobal, openRecordGlobal, openWorkspace, openApplet, openSurface, openRef, openList, openRecordInline, openRecordNewWindow, openNew, openNewWith, forgetRecord, openAspect, openRow, goHome,
+  focusWin, activateWin, restoreWin, closeWin, requestCloseWin, confirmCloseWin, cancelCloseWin, quitApp, hideApp, minimizeWin, clearFocus, toggleZoom,
   toggleSidebar, openAppSettings, closeAppSettings, setAppSettingsPane, enterSplit, exitSplit,
   wallpaperDefs, currentWp, setWallpaper, openSettings, closeSettings, setSettingsPane, openFinder, closeFinder, setFinderLocation, setRowOpenTarget, setRememberWindowSize, setDockPosition, setDockAutoHide, tog, isOn,
 } from './windows'
@@ -33,7 +33,7 @@ import { publishFocus, focusedKind } from './focus-kind'
 import { hydrate, startAutosave } from './persistence'
 import {
   recordObj, listFor, docFor, countFor, numberCardFor, fieldMetaFor,
-  loadList, loadMore, loadDoc, loadCount, loadNumberCard, loadFieldMeta, saveDoc, createDoc, bulkUpdate, refreshRecords,
+  loadList, loadMore, loadDoc, loadCount, loadNumberCard, loadFieldMeta, saveDoc, createDoc, deleteDoc, bulkUpdate, refreshRecords,
 } from '@/data/records'
 import { ensureDoctype } from '@/data/doctype-resolver'
 
@@ -55,11 +55,11 @@ export function useOS() {
     initials, pill, getMeta, appForDoctype, knownApplet, workspaceForSlug, workspaceForDoctype, orderedWorkspaces, defaultWorkspace, workspaceGroups, workspaceDoctypes, appDoctypes, defaultWorkspaceDoctypes, workspaceCards, ensureDoctype, wallpaperDefs, presenceFor,
     // live records store
     recordObj, listFor, docFor, countFor, numberCardFor, fieldMetaFor,
-    loadList, loadMore, loadDoc, loadCount, loadNumberCard, loadFieldMeta, saveDoc, createDoc, bulkUpdate, refreshRecords,
+    loadList, loadMore, loadDoc, loadCount, loadNumberCard, loadFieldMeta, saveDoc, createDoc, deleteDoc, bulkUpdate, refreshRecords,
     // window lifecycle + navigation
-    openApp, newAppWindow, openListGlobal, openRecordGlobal, openWorkspace, openApplet, openSurface, openRef, openList, openRecordInline, openRecordNewWindow, openNew, openAspect, openRow, goHome,
+    openApp, newAppWindow, openListGlobal, openRecordGlobal, openWorkspace, openApplet, openSurface, openRef, openList, openRecordInline, openRecordNewWindow, openNew, openNewWith, forgetRecord, openAspect, openRow, goHome,
     winBack, winFwd, restoreWin, hydrate, startAutosave,
-    focusWin, activateWin, closeWin, requestCloseWin, confirmCloseWin, cancelCloseWin, minimizeWin, clearFocus, toggleZoom,
+    focusWin, activateWin, closeWin, requestCloseWin, confirmCloseWin, cancelCloseWin, quitApp, hideApp, minimizeWin, clearFocus, toggleZoom,
     gesture, startDrag, startResize, onPointerMove, onPointerUp, startIconDrag, iconDragState, dragGhost, droppedOnDock, dockDrop,
     toggleSidebar, openAppSettings, closeAppSettings, setAppSettingsPane, enterSplit, exitSplit,
     setWallpaper, openSettings, closeSettings, setSettingsPane, openFinder, closeFinder, setFinderLocation, setRowOpenTarget, setRememberWindowSize, setDockPosition, setDockAutoHide, tog, isOn, openPalette, closePalette, openAbout, closeAbout,

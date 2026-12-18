@@ -6,7 +6,7 @@
 // owned by the OS's useTheme (it writes <html data-theme>); we just boot it.
 import { computed, onMounted, onBeforeUnmount, nextTick, ref } from "vue";
 import type { ComponentPublicInstance } from "vue";
-import { ToastProvider } from "frappe-ui";
+import { Dialogs, ToastProvider } from "frappe-ui";
 import { useTheme } from "@/appearance/theme";
 import { useOS } from "@/desktop";
 import { desktopContextItems, dispatchShortcut } from "@/actions";
@@ -28,6 +28,7 @@ import { MenuBar } from "./components/MenuBar";
 import { Dock } from "./components/Dock";
 import { OSWindow, CloseConfirmDialog } from "./components/Window";
 import { CommandPalette } from "./components/CommandPalette";
+import { PrintDialog } from "./components/Form";
 import OSContextMenu from "./components/OSContextMenu.vue";
 import FullscreenPrompt from "./components/FullscreenPrompt.vue";
 import AboutDialog from "./components/AboutDialog.vue";
@@ -397,6 +398,8 @@ onBeforeUnmount(() => {
 		<AboutDialog />
 		<AppIconDialog />
 		<FullscreenPrompt />
+		<PrintDialog />
+		<Dialogs />
 		<ToastProvider />
 		<div id="os-popover-layer" class="absolute z-[94000]"></div>
 

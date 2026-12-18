@@ -6,7 +6,7 @@
 // the curated getMeta — the records here carry no display knowledge.
 
 import { reactive } from 'vue'
-import { getList, getDoc, getDoctypeMeta, saveDoc as apiSaveDoc, createDoc as apiCreateDoc, bulkUpdate as apiBulkUpdate, cardValue, numberCardValue } from '@/data/api'
+import { getList, getDoc, getDoctypeMeta, saveDoc as apiSaveDoc, createDoc as apiCreateDoc, deleteDoc as apiDeleteDoc, bulkUpdate as apiBulkUpdate, cardValue, numberCardValue } from '@/data/api'
 import { watchTask, type TaskWatch } from '@/data/realtime'
 import { notify } from '@/data/notify'
 import { registerScopedContributions } from '@/registry'
@@ -184,6 +184,12 @@ export async function createDoc(doctype: string, values: Record<string, unknown>
   if (created && created.name) docFor(doctype, created.name).data = created
   await refreshLists(doctype)
   return created
+}
+
+export async function deleteDoc(doctype: string, name: string): Promise<void> {
+  await apiDeleteDoc(doctype, name)
+  delete docs[docKey(doctype, name)]
+  await refreshLists(doctype)
 }
 
 // Bulk-update a field across many docnames — the write-then-refresh seam a bulk run Handler drives

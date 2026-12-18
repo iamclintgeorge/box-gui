@@ -76,16 +76,19 @@ function openActiveAppSettings({ os }: Invocation): void {
 }
 
 // Quit the front-most subject. A system window (the Finder, the per-user Settings) closes just
-// itself — it owns no fleet of app windows to drop. An app quits by dropping every window that
-// belongs to it and clearing focus/split. No-op on a bare desktop (nothing to quit).
+// itself — it owns no fleet of app windows to drop. No-op on a bare desktop (nothing to quit).
 function quitActiveApp({ os }: Invocation): void {
   const win = activeWindow(os)
   if (!win) return
   if (windowRole(win.id) !== 'app') { os.requestCloseWin(win.id); return }
-  const appId = surfaceAppId(win.surface)
-  os.state.windows = os.state.windows.filter((w) => surfaceAppId(w.surface) !== appId)
-  os.state.activeId = null
-  os.state.split = null
+  os.quitApp(surfaceAppId(win.surface))
+}
+
+function hideActiveApp({ os }: Invocation): void {
+  const win = activeWindow(os)
+  if (!win) return
+  if (windowRole(win.id) === 'system') os.minimizeWin(win.id)
+  else os.hideApp(surfaceAppId(win.surface))
 }
 
 // Show the front app's dashboard — only for an app window that actually has one (the eligibility
@@ -120,6 +123,7 @@ registerRunHandlers({
   'minimize-active': minimizeActive,
   'zoom-active': zoomActive,
   'quit-active-app': quitActiveApp,
+  'hide-active-app': hideActiveApp,
   'show-dashboard': showDashboard,
   'show-as-list': showAsList,
   'toggle-fullscreen': ({ os }) => os.toggleFullscreen(),
@@ -161,7 +165,7 @@ export const MENUBAR_COMMANDS: Command[] = [
   run('frappe.system.logout', 'Lock Screen', 'logout'),
   // app (the front app's own menu; `{app}` interpolates to its name at render time)
   run('frappe.app.settings', '{app} settings…', 'app-settings'),
-  run('frappe.app.hide', 'Hide {app}', 'minimize-active'),
+  run('frappe.app.hide', 'Hide {app}', 'hide-active-app'),
   run('frappe.app.quit', 'Quit {app}', 'quit-active-app'),
   // The OS owns NO File menu — File is a middle menu apps earn (ADR-0039 rule 2). The palette is
   // reached through the Spotlight ⌘K button, and the pin verbs live in Window (placement-verbs.ts).

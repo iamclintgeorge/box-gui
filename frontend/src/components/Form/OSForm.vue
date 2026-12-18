@@ -6,14 +6,16 @@
 // Display config (label, title/status fields, themes) comes from the curated `meta` prop;
 // the record and field schema are live. DoctypeView resolves this as the 'form' view.
 import { ref, computed, inject, shallowRef, watch } from "vue";
-import { Button, Avatar, Dropdown } from "frappe-ui";
+import { Button, Avatar, Dropdown, dialog, toast } from "frappe-ui";
 import { FormLayout } from "@framework/ui/FormLayout";
 import { useDoctypeLayout } from "./doctype-layout";
 import StatusPill from "@/components/StatusPill.vue";
 import { indicatorFor } from "@/indicators/indicator";
 import { useOS } from "@/desktop";
 import { useWorkingState } from "@/desktop/use-working-state";
-import { seedDraft, draftToStore, changedFields } from "./draft";
+import { WORKING_STATE_CONTEXT } from "@/desktop/use-working-state";
+import { copyOf, seedDraft, draftToStore, changedFields } from "./draft";
+import { printRecord } from "./print";
 import { TOOLBAR_SLOT, WINDOW_FOCUSED } from "@/components/window-chrome";
 // defineProps type comes from the concrete module (the @/types barrel's `export *` breaks
 // @vue/compiler-sfc's macro type resolver — see DoctypeView.vue).
@@ -179,10 +181,31 @@ const toolbarSlot = inject(TOOLBAR_SLOT, shallowRef<HTMLElement | null>(null));
 const windowFocused = inject(WINDOW_FOCUSED, null);
 const saveVariant = computed(() => ((windowFocused?.value ?? true) ? "solid" : "subtle"));
 
+const windowId = inject(WORKING_STATE_CONTEXT, null)?.winId;
+function duplicate() {
+	if (!record.value || !windowId) return;
+	os.openNewWith(windowId, doctype.value!, copyOf(record.value, fieldMeta.value.data?.fields ?? []));
+}
+function askToDelete() {
+	const name = props.recordName!;
+	dialog.confirm({
+		title: `Delete ${formTitle.value}?`,
+		message: "This can't be undone.",
+		theme: "red",
+		confirmLabel: "Delete",
+		onConfirm: async () => {
+			await os.deleteDoc(doctype.value!, name);
+			os.forgetRecord(doctype.value!, name);
+			toast.success("Deleted");
+		},
+	});
+}
 const formMenu = computed(() => [
-	{ label: "Duplicate", onClick: () => {} },
-	{ label: "Print", onClick: () => {} },
-	{ label: "Delete", onClick: () => {} },
+	...(canCreate.value ? [{ label: "Duplicate", icon: "lucide-copy", onClick: duplicate }] : []),
+	{ label: "Print", icon: "lucide-printer", onClick: () => printRecord(doctype.value!, props.recordName!) },
+	...(fieldMeta.value.data?.can_delete
+		? [{ label: "Delete", icon: "lucide-trash-2", theme: "red", onClick: askToDelete }]
+		: []),
 ]);
 </script>
 

@@ -108,9 +108,12 @@ function shiftWithin(values: number[], by: number, last: number): number[] {
 // reconstitutes identically on reload and across devices. Returns parallel cells for the input list.
 export function layoutDesktop(pins: ResolvedPlacement[], desktopHeight: number): Cell[] {
   const taken = new Set<string>()
+  const rows = rowsPerColumn(desktopHeight)
   return pins.map((p) => {
     const pos = p.position as PlacementPosition | null | undefined
-    const wanted = pos && pos.column != null && pos.row != null ? { column: pos.column, row: pos.row } : null
+    const stored = pos && pos.column != null && pos.row != null ? { column: pos.column, row: pos.row } : null
+    // A row below this screen's edge (the server puts every app in one column) wraps like a full column.
+    const wanted = stored && stored.row >= rows ? { column: stored.column + Math.floor(stored.row / rows), row: stored.row % rows } : stored
     const cell = wanted && !taken.has(cellKey(wanted)) ? wanted : nextFreeCell(taken, desktopHeight, wanted ?? undefined)
     taken.add(cellKey(cell))
     return cell

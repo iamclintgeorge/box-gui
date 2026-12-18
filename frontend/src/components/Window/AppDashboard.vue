@@ -128,9 +128,6 @@ watch(
 					class="flex items-center justify-between border-b border-outline-gray-1 px-4 py-[13px]"
 				>
 					<span class="text-[13px] font-semibold text-ink-gray-8">Recent activity</span>
-					<span class="inline-flex items-center gap-1.5 text-[11px] text-ink-green-7"
-						><span class="h-1.5 w-1.5 rounded-full bg-surface-green-5"></span>Live</span
-					>
 				</div>
 				<div
 					v-for="(r, i) in recents"
@@ -171,7 +168,7 @@ watch(
 							size="md"
 							class="!justify-start"
 							:label="ac.label"
-							@click="os.openList(win.id, ac.dt)"
+							@click="os.openNew(win.id, ac.dt)"
 						>
 							<template #prefix
 								><span class="lucide-plus size-[14px]"></span

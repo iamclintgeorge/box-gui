@@ -139,11 +139,21 @@ export function pickShortcut(
 
 // Is the focused element a text-entry widget? Then a non-global shortcut must not steal the key.
 // Inputs, textareas, native selects, and any contenteditable count; nothing else does.
+// Focus inside a framed page counts too, when the desktop may look inside it.
 export function isTextEntry(element: Element | null): boolean {
   if (!element) return false
+  if (element.tagName === 'IFRAME') return isTextEntry(framedFocus(element as HTMLIFrameElement))
   const tag = element.tagName
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true
   return (element as HTMLElement).isContentEditable === true
+}
+
+function framedFocus(frame: HTMLIFrameElement): Element | null {
+  try {
+    return frame.contentDocument?.activeElement ?? null
+  } catch {
+    return null
+  }
 }
 
 // The OS dispatcher: the thin DOM+store wiring App.vue installs on the global keydown. It reads the

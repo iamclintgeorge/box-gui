@@ -6,15 +6,21 @@
 import { defineComponent, h } from 'vue'
 import type { Component } from 'vue'
 import { checkUnlocked } from '@/box/session'
+import { shareInput } from './share-input'
 
 const byRoute = new Map<string, Component>()
+
+function onLoad(event: Event): void {
+  shareInput(event.target as HTMLIFrameElement)
+  void checkUnlocked()
+}
 
 export function framedRoute(route: string): Component {
   let component = byRoute.get(route)
   if (!component) {
     component = defineComponent({
       name: 'FramedRoute',
-      setup: () => () => h('iframe', { src: route, title: route, class: 'block h-full w-full border-0', onLoad: checkUnlocked }),
+      setup: () => () => h('iframe', { src: route, title: route, class: 'block h-full w-full border-0', onLoad }),
     })
     byRoute.set(route, component)
   }

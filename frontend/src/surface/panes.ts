@@ -17,7 +17,7 @@ export const DEFAULT_SETTINGS_PANE: SettingsPane = 'General'
 
 // The per-app settings panes (the /<app>/settings window). Same slug<->name contract as the
 // per-user panes above; General is the default and projects to the bare /<app>/settings path.
-export const APP_SETTINGS_PANES = ['General', 'Members', 'Notifications', 'Integrations', 'Customize'] as const
+export const APP_SETTINGS_PANES = ['General', 'Members'] as const
 export type AppSettingsPane = (typeof APP_SETTINGS_PANES)[number]
 
 export const DEFAULT_APP_SETTINGS_PANE: AppSettingsPane = 'General'

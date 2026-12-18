@@ -13,7 +13,7 @@ import {
   initialSurface, workspaceBodySurface, sameSurface, isBuiltin, windowRole, surfaceAppId, subjectKey,
   placementSurface, isAppRef,
 } from '@/surface'
-import { pruneWindow, dropWindow, windowIsDirty } from './working-state'
+import { pruneWindow, dropWindow, windowIsDirty, entryFor } from './working-state'
 import { clearSelection } from './selection'
 import { clearFocusKind } from './focus-kind'
 import type { DockPosition, OsWindow, RowOpenTarget, Surface, SurfaceRef, WallpaperDef } from '@/types'
@@ -299,6 +299,22 @@ export function openAspect(winId: string, aspect: string) {
 // A blank create form. `'new'` is the sentinel record name: the form renders empty
 // and OSForm creates the doc on Save, then navigates to the real record.
 export const openNew = (winId: string, dt: string) => navFocus(winId, formSurface(dt, 'new'))
+// A create form that already holds `values`, as an unsaved draft (a record's Duplicate).
+export function openNewWith(winId: string, dt: string, values: Record<string, unknown>) {
+  openNew(winId, dt)
+  Object.assign(entryFor(winId, subjectKey(formSurface(dt, 'new')), 'ephemeral'), { value: values, dirty: true })
+}
+// A record is gone: windows showing it go to its list, and Back never leads to it.
+export function forgetRecord(dt: string, name: string) {
+  const isGone = (s: Surface) => isBuiltin(s) && s.view === 'form' && s.doctype === dt && s.recordName === name
+  for (const w of state.windows) {
+    w.back = (w.back || []).filter((s) => !isGone(s))
+    w.fwd = (w.fwd || []).filter((s) => !isGone(s))
+    if (!isGone(w.surface)) continue
+    swapSurface(w, listSurface(dt))
+    pruneWindow(w.id, reachableSubjects(w))
+  }
+}
 export const goHome = (winId: string) => navFocus(winId, dashboardSurface(windowAppId(winId)))
 
 // The app a window belongs to (read off its current surface; falls back to parsing the id). The id
@@ -340,8 +356,31 @@ export function confirmCloseWin() {
   const id = state.closeConfirm
   state.closeConfirm = null
   if (id) closeWin(id)
+  askNextQuit()
 }
-export const cancelCloseWin = () => { state.closeConfirm = null }
+export const cancelCloseWin = () => { state.closeConfirm = null; quitting = [] }
+
+// Quit an app: close its windows, asking first about each one with unsaved changes. Cancelling one
+// keeps it and the ones not asked about yet.
+let quitting: string[] = []
+export function quitApp(appId: string) {
+  const ids = state.windows.filter((w) => windowRole(w.id) !== 'system' && surfaceAppId(w.surface) === appId).map((w) => w.id)
+  quitting = ids.filter(windowIsDirty)
+  ids.filter((id) => !quitting.includes(id)).forEach(closeWin)
+  askNextQuit()
+}
+function askNextQuit() {
+  const id = quitting.shift()
+  if (!id) return
+  activateWin(id)
+  state.closeConfirm = id
+}
+// Hide an app: minimize every window it has on screen.
+export function hideApp(appId: string) {
+  state.windows
+    .filter((w) => windowRole(w.id) !== 'system' && surfaceAppId(w.surface) === appId && !geoMap.value[w.id]?.min)
+    .forEach((w) => minimizeWin(w.id))
+}
 
 export function closeWin(id: string) {
   // Ephemeral Working state dies with the window; durable survives (a reopened window reuses its id

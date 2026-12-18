@@ -24,6 +24,7 @@ class SiteDesk:
     readable: frozenset[str]
     creatable: frozenset[str]
     writable: frozenset[str]
+    deletable: frozenset[str]
     # Scrubbed module name -> the app that ships it.
     module_apps: dict[str, str]
     messages: dict[str, str]
@@ -72,6 +73,7 @@ def build_site_desk(
         readable=frozenset(user.get("can_read") or []),
         creatable=frozenset(user.get("can_create") or []),
         writable=frozenset(user.get("can_write") or []),
+        deletable=frozenset(user.get("can_delete") or []),
         module_apps=boot.get("module_app") or {},
         messages=boot.get("__messages") or {},
     )
@@ -80,7 +82,6 @@ def build_site_desk(
     desk.workspaces.update(build_workspaces(boot, set(modules), by_workspace, desk.translate))
     for order, app in enumerate(desk_apps(boot)):
         desk.contributions.extend(app_contributions(app, order))
-    deletable = set(user.get("can_delete") or [])
     shown = [doctype for app in desk.workspaces.values() for space in app for doctype in space["doctypes"]]
     for doctype in dict.fromkeys(shown):
         desk.contributions.extend(doctype_contributions(desk, doctype, modules[doctype]))
@@ -88,7 +89,7 @@ def build_site_desk(
             "read": True,
             "write": doctype in desk.writable,
             "create": doctype in desk.creatable,
-            "delete": doctype in deletable,
+            "delete": doctype in desk.deletable,
         }
     return desk
 

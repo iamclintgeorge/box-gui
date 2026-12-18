@@ -98,6 +98,13 @@ describe('layoutDesktop — server list → concrete cells, identically every ti
   })
 })
 
+it('layoutDesktop wraps a stored row that is below the screen into the next column', () => {
+  const pins = Array.from({ length: 10 }, (_, row) => ({ region: 'desktop', ref: { app: 'a' + row }, position: { column: 0, row } }))
+  const cells = layoutDesktop(pins, H) // seven rows fit
+  expect(cells[6]).toEqual({ column: 0, row: 6 })
+  expect(cells.slice(7)).toEqual([0, 1, 2].map((row) => ({ column: 1, row })))
+})
+
 describe('resolveGroupDrop — several icons move as one', () => {
   const at = (column, row) => ({ column, row })
   const drop = (cells, to, occupied = []) => resolveGroupDrop(cells, cellToPixel(to, W), occupied, W, H)
