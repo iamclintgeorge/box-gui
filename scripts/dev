@@ -1,0 +1,16 @@
+#!/bin/sh
+# Run Box GUI on http://box.localhost:9001 against a running Pilot bench, and Harbor if it runs.
+#   scripts/dev                     the dev-frappe-os bench (admin :7004, web :8004)
+#   PILOT_PORT=7000 SITE_PORT=8000 SITE=mysite1 scripts/dev
+# Its key and settings are kept in .dev/, which git ignores.
+set -eu
+cd "$(dirname "$0")/.."
+pilot_port="${PILOT_PORT:-7004}"
+mkdir -p .dev
+export BOX_GUI_PILOT_ADMIN_URL="http://127.0.0.1:$pilot_port"
+export BOX_GUI_PILOT_URL="http://pilot.box.localhost:$pilot_port/"
+export BOX_GUI_HARBOR_URL="http://harbor.box.localhost:7100/"
+export BOX_GUI_SITE_API_URL="http://127.0.0.1:${SITE_PORT:-8004}"
+export BOX_GUI_SITE="${SITE:-dev-frappe-os.localhost}"
+export BOX_GUI_SECRET_PATH=.dev/secret BOX_GUI_STATE_PATH=.dev/state.json
+exec uv run --with flask --with gunicorn gunicorn --threads 8 --timeout 180 -b 127.0.0.1:9001 box_gui.wsgi:app

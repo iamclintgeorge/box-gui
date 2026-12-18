@@ -42,14 +42,10 @@ Read from the environment (`BOX_GUI_*`):
 ```bash
 scripts/link-framework-ui <path to a v16 frappe app>   # once: the @framework/ui package
 cd frontend && yarn install && yarn build                       # builds into box_gui/static/
-cd .. && BOX_GUI_PILOT_ADMIN_URL=http://127.0.0.1:7000 \
-  BOX_GUI_PILOT_URL=http://pilot.box.localhost:7000/ \
-  BOX_GUI_SITE=mysite1 \
-  BOX_GUI_SECRET_PATH=/tmp/box-gui-secret BOX_GUI_STATE_PATH=/tmp/box-gui-state.json \
-  uv run gunicorn --threads 8 -b 127.0.0.1:9001 box_gui.wsgi:app
+cd .. && scripts/dev                                             # against a running Pilot bench
 ```
 
-Open `http://box.localhost:9001`. Run one gunicorn worker with threads: an unlock's sessions live in that process's memory.
+Open `http://box.localhost:9001`. `scripts/dev` uses the dev-frappe-os bench; set `PILOT_PORT`, `SITE_PORT` and `SITE` for another one. Run one gunicorn worker with threads: an unlock's sessions live in that process's memory.
 
 ## Test
 
