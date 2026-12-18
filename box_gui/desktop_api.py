@@ -9,7 +9,16 @@ from flask import Blueprint, Response, current_app, jsonify, request, send_from_
 
 from box_gui.boot import build_boot
 from box_gui.catalog import HARBOR_LOGO_PATH, framed_site_apps, harbor_apps, system_apps
-from box_gui.context import current_unlock, ok, quietly, send_to_site, service, settings
+from box_gui.context import (
+    current_unlock,
+    end_unlock,
+    locked,
+    ok,
+    quietly,
+    send_to_site,
+    service,
+    settings,
+)
 from box_gui.desk_cache import Desk
 from box_gui.errors import BoxGUIError
 from box_gui.site_desk.api import SiteApi
@@ -35,8 +44,12 @@ def boot():
 
 @desktop_api.get("/box-api/changes")
 def changes():
-    """The desktop's data again if it differs from `version`: an app was installed or removed."""
+    """The desktop's data again if it differs from `version`: an app was installed or removed. The
+    open desktop asks every few seconds, so this is also where it learns that Pilot signed it out."""
     site, unlock = service("state").default_site, current_unlock()
+    if not quietly(lambda: service("login").is_signed_in(unlock.pilot_sid), True):
+        end_unlock()
+        raise locked()
     latest = _build(service("desks").refresh(site, lambda: load_desk(site, unlock)))
     changed = latest["box_version"] != request.args.get("version")
     return ok({"csrf_token": latest["csrf_token"], "boot": latest if changed else None})

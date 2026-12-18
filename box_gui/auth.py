@@ -51,6 +51,16 @@ class PilotLogin:
             return LoginResult(authenticated=True, pilot_sid=cookie_from(headers, "sid"))
         return LoginResult(authenticated=False, two_factor_required=bool(payload.get("two_factor_required")))
 
+    def is_signed_in(self, pilot_sid: str | None) -> bool:
+        """False only when Pilot itself says the session is over (it expired, or the user signed out
+        inside Pilot's window), not when Pilot can't answer."""
+        if not pilot_sid:
+            return True
+        status, _headers, payload = request_json(
+            "GET", self.admin_url + PILOT_SESSION_PATH, headers={"Cookie": f"sid={pilot_sid}"}
+        )
+        return status != 200 or payload.get("authenticated") is not False
+
     def revoke(self, pilot_sid: str | None) -> None:
         if pilot_sid:
             request_json(

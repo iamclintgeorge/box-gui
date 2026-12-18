@@ -18,7 +18,17 @@ from flask import Flask, Response, jsonify, redirect, request, send_from_directo
 
 from box_gui.auth import SESSION_COOKIE, PilotLogin, SessionSigner
 from box_gui.catalog import window_url
-from box_gui.context import current_unlock, ok, quietly, send_to_site, service, settings
+from box_gui.context import (
+    current_unlock,
+    end_unlock,
+    locked,
+    ok,
+    quietly,
+    renew_site_session,
+    send_to_site,
+    service,
+    settings,
+)
 from box_gui.desk_cache import DeskCache
 from box_gui.desktop_api import METHODS, desktop_api, warm_up
 from box_gui.errors import BoxGUIError
@@ -94,7 +104,7 @@ def _guard() -> None:
     elif request.path.startswith(("/_box/", "/os/", SIGN_IN_PATH)) or request.path in {"/", "/os"}:
         return
     if current_unlock() is None:
-        raise BoxGUIError("locked", "Unlock Box GUI to continue.", 401)
+        raise locked()
 
 
 # ---- the lock screen -------------------------------------------------------------------------
@@ -127,7 +137,7 @@ def _create_session():
 
 
 def _delete_session():
-    unlock = service("vault").pop(service("sessions").key_of(request.cookies.get(SESSION_COOKIE)))
+    unlock = end_unlock()
     if unlock:
         _sign_out(unlock)
     response, status = ok({"unlocked": False})
@@ -210,6 +220,10 @@ def _site(path: str):
     site = service("state").default_site
     if not site:
         raise BoxGUIError("no_default_site", "Choose a default site in Settings.", 404)
+    if path == "login":
+        # An app's window is here because the site ended the session (or the user signed out in the
+        # app). The box signs in for the user, so the site then sends the window on to the app.
+        renew_site_session(site, current_unlock())
     upstream = send_to_site(
         site, current_unlock(), request.method, _raw_path(), dict(request.headers), request.get_data()
     )

@@ -3,6 +3,7 @@ from unittest import mock
 
 import pytest
 
+from box_gui.auth import PilotLogin
 from box_gui.errors import BoxGUIError
 from box_gui.harbor import Harbor
 from box_gui.pilot import PilotAdmin
@@ -117,3 +118,16 @@ def test_harbor_web_apps_have_a_name_or_answer_on_their_port():
         mock.patch("box_gui.harbor.answers_http", side_effect=lambda port: port == 5800),
     ):
         assert [app["name"] for app in Harbor("http://harbor").web_apps("h1")] == ["immich", "firefox"]
+
+
+def test_only_pilot_saying_so_ends_the_session():
+    def answer(status, payload):
+        return mock.patch("box_gui.auth.request_json", return_value=(status, headers(), payload))
+
+    login = PilotLogin("http://pilot")
+    with answer(200, {"authenticated": True}):
+        assert login.is_signed_in("p")
+    with answer(503, {"error": {}}):
+        assert login.is_signed_in("p")
+    with answer(200, {"authenticated": False}):
+        assert not login.is_signed_in("p")

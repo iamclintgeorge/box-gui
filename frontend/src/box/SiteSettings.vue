@@ -3,6 +3,8 @@
 // and on the desktop; the site itself is never an icon. Changing it reloads the desktop.
 import { computed, onMounted, ref } from "vue";
 import { Select } from "frappe-ui";
+import { confirmDiscard } from "@/data/session";
+import { reloadPage } from "./reload";
 import { getSettings, setDefaultSite } from "./session";
 import type { BoxSettings } from "./session";
 
@@ -19,11 +21,11 @@ onMounted(async () => {
 });
 
 async function choose(site: string) {
-	if (site === settings.value?.default_site) return;
+	if (site === settings.value?.default_site || !confirmDiscard("Change the site")) return;
 	message.value = "";
 	try {
 		await setDefaultSite(site);
-		window.location.assign("/os/");
+		await reloadPage("/os/");
 	} catch (error) {
 		message.value = (error as Error).message;
 	}

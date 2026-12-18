@@ -17,11 +17,15 @@ from tests.site_data import CARD_LINKS, CARDS, DESK_PAGE, DOCTYPES
 class FakeLogin:
     def __init__(self):
         self.revoked = []
+        self.signed_in = True
 
     def verify(self, password, otp=""):
         if password == "right":
             return LoginResult(authenticated=True, pilot_sid="pilot-1")
         return LoginResult(authenticated=False)
+
+    def is_signed_in(self, sid):
+        return self.signed_in
 
     def revoke(self, sid):
         self.revoked.append(sid)
@@ -339,3 +343,33 @@ def test_harbor_logos_are_served_as_images_only():
     logo = client.get("/box-api/harbor-logo/n8n")
     assert (logo.data, logo.headers["Content-Security-Policy"]) == (b"jpg", "sandbox")
     assert client.get("/box-api/harbor-logo/odd").status_code == 404
+
+
+CHANGES = "/box-api/changes?version="
+
+
+def test_the_open_desktop_locks_when_pilot_ends_the_session():
+    client, services = unlocked()
+    assert client.get(CHANGES).status_code == 200
+    services["login"].signed_in = False
+    response = client.get(CHANGES)
+    assert (response.status_code, response.get_json()["error"]["code"]) == (401, "locked")
+    assert client.get("/box-api/session").get_json()["data"]["unlocked"] is False
+
+
+class SignedOutProxy(FakeProxy):
+    """The site ended session `site-1`. Its login page answers 200 to a guest, as Frappe's does."""
+
+    def forward(self, site, sid, method, path, headers, body):
+        if sid == "site-1" and "get_logged_user" in path:
+            return Upstream(403, [], b"{}")
+        if path.startswith("/login"):
+            self.login_sid = sid
+        return super().forward(site, sid, method, path, headers, body)
+
+
+def test_a_window_sent_to_the_sites_login_page_is_signed_in_again():
+    proxy = SignedOutProxy()
+    client, _services = unlocked(proxy=proxy)
+    assert client.get("/login?redirect-to=/g").status_code == 200
+    assert proxy.login_sid == "site-2"

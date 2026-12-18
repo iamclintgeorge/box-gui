@@ -7,11 +7,11 @@ import './index.css'
 import App from './App.vue'
 import LockScreen from './box/LockScreen.vue'
 import { keepDesktopUpToDate } from './box/live-desktop'
+import { reloadPage } from './box/reload'
 import { isUnlocked } from './box/session'
 import { useOS } from '@/desktop'
 import { faviconHref, applyFavicon } from '@/desktop/favicon'
 import { getBoot, isRealUser, initOsApi } from '@/data'
-import { ApiError } from '@/data/api'
 import { redirectToLogin } from '@/data/session'
 import { setOnSessionExpired } from '@/data/session-expiry'
 import { initRegistry } from '@/registry'
@@ -21,7 +21,7 @@ import { initWallpapers } from '@/wallpapers'
 import { initAppearance } from '@/appearance'
 import { router, pathForFocus, focusSig, applyRoute, parseSegments, INSTANCE_KEY } from '@/routing'
 import { formSurface, listSurface, dashboardSurface, appletSurface, isAspectId, paneForSlug, SETTINGS_PANES, APP_SETTINGS_PANES } from '@/surface'
-import type { BootData, RouteParams, Surface } from '@/types'
+import type { RouteParams, Surface } from '@/types'
 
 const os = useOS()
 
@@ -145,40 +145,27 @@ function restoreFromHistory(to: RouteLocationNormalized) {
 }
 
 async function boot() {
-  let booted: BootData | null = null
+  // If the unlock ever ends (expiry, a restart of Box GUI), the data layer flags it on the failing
+  // response. Wired first, so it covers the boot request too.
+  setOnSessionExpired(redirectToLogin)
+
   // 0. Resolve the boot payload, then seed the two boot-time singletons from it: the
   //    registry (server-merged + permission-filtered, ADR-0005/0010) so every renderer
-  //    reads "what this user may see", and the OS API seam handed to applets. Falls
-  //    back to the config seed if boot can't be fetched (offline dev / no bench behind
-  //    Vite) — the seam stays uninitialised then, but no consumer reads it yet.
-  try {
-    const bootData = await getBoot()
-    // Guard the dev entry: www/os.py redirects Guests before serving the shell, but the Vite dev
-    // server serves it ungated, so a logged-out load reaches here. Leave for /login (desk parity)
-    // rather than render an empty desktop — a resolved Guest payload, or the whitelisted boot()
-    // call rejecting 401/403 because we're not authenticated. A plain network error (no bench
-    // behind Vite) carries no status and falls through to the offline seed below.
-    if (!isRealUser(bootData.user)) return redirectToLogin()
+  //    reads "what this user may see", and the OS API seam handed to applets. Without it the
+  //    desktop falls back to the config seed, and starts over as soon as Box GUI answers.
+  const answer = await getBoot().catch(() => null)
+  if (!answer) reloadWhenBootAnswers()
+  const booted = answer && isRealUser(answer.user) ? answer : null
+  initRegistry(booted)
+  initPlacements(booted)
+  initRecents(booted)
+  initWallpapers(booted)
+  if (booted) {
     // The live session identity drives the menu-bar label + dashboard greeting; left unset
     // on a failed/offline boot so those render a neutral state, never demo data.
-    os.state.userName = bootData.user_fullname || undefined
-    initRegistry(bootData)
-    initPlacements(bootData)
-    initRecents(bootData)
-    initWallpapers(bootData)
-    initOsApi(bootData)
-    booted = bootData
-  } catch (e) {
-    if (e instanceof ApiError && (e.status === 401 || e.status === 403)) return redirectToLogin()
-    initRegistry(null)
-    initPlacements(null)
-    initRecents(null)
-    initWallpapers(null)
+    os.state.userName = booted.user_fullname || undefined
+    initOsApi(booted)
   }
-
-  // Boot-independent: if the server ever drops our session (expiry, logout in another tab), the data
-  //   layer flags it on the failing response and leaves for /login. Wire that reaction here.
-  setOnSessionExpired(redirectToLogin)
 
   // Boot-independent: seed the Theme submenu's run Handlers + its checkmark provider (the seam that
   // bridges the OS chrome to frappe-ui's theme engine — kept out of the pure actions graph).
@@ -216,7 +203,7 @@ async function boot() {
 
   // 5. store -> storage (debounced) and store -> history (push on focus/view change,
   //    except while a pop is being restored).
-  os.startAutosave()
+  if (booted) os.startAutosave() // a desktop without its apps must not replace the saved one
   watch(() => focusSig(os), () => { if (!restoring) pushFocus() })
 
   // 6. store -> browser tab: the favicon follows the focused window's app logo.
@@ -224,6 +211,12 @@ async function boot() {
 
   app.mount('#app')
   if (booted) keepDesktopUpToDate(booted)
+}
+
+const BOOT_RETRY_MS = 5_000
+
+function reloadWhenBootAnswers(): void {
+  setTimeout(() => getBoot().then(() => reloadPage(), reloadWhenBootAnswers), BOOT_RETRY_MS)
 }
 
 // Box GUI: the lock screen comes first. Unlocking reloads the page, and the desktop boots with the
