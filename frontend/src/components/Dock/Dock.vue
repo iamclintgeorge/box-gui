@@ -7,12 +7,14 @@ import { computed, ref, watch } from 'vue'
 import { Tooltip } from 'frappe-ui'
 import { useOS } from '@/desktop'
 import { orderedDockPins, transientAppIds, reorderDeltas, isPointOutside, insertionIndex } from '@/desktop/dock-model'
-import { windowRole, systemWindowTitle, isBuiltin, isAppRef, isFinderWindow, placementSurface } from '@/surface'
+import { windowView } from '@/desktop/window-view'
+import { windowRole, isBuiltin, isAppRef, isFinderWindow, placementSurface } from '@/surface'
 import { usePlacements, placementView, writePlacementOverride, removeResolvedPlacement } from '@/placements'
-import { tileMenuOptions } from '@/placements/tile-menu'
+import { dockTileOptions } from './tile-menu'
 import { dockContextOptions } from '@/actions'
 import { unreadFor } from '@/box/notifications'
 import DockBadge from './DockBadge.vue'
+import WindowChooser from './WindowChooser.vue'
 import OSContextMenu from '../OSContextMenu.vue'
 import AppIconTile from '../AppIconTile.vue'
 import { DOCK_ICON } from '@/desktop/grid'
@@ -113,23 +115,8 @@ const finderButtonClass = computed(() => {
     : 'bg-black/10 text-ink-gray-8 [backdrop-filter:blur(12px)]'
 })
 
-// A window's surface is always builtin in step 1 (applet windows come later).
 const sf = (w: OsWindow) => w.surface as BuiltinSurface
 
-function winTitle(w: OsWindow): string | undefined {
-  const role = windowRole(w.id), s = sf(w)
-  const sysTitle = systemWindowTitle(role, s.view, os.DATA.APP[s.appId!].name)
-  if (sysTitle) return sysTitle
-  if (s.view === 'form') {
-    // Title field comes live from the form's field-meta fetch (ADR-0028); the record name is
-    // the fallback until it loads (a form window always fetches it, so the title upgrades).
-    const titleField = os.fieldMetaFor(s.doctype!).data?.title_field
-    const r = os.recordObj(s.doctype!, s.recordName!)
-    return (r && (r[titleField || ''] || r.name)) || s.recordName!
-  }
-  if (s.view === 'list') return s.doctype
-  return os.DATA.APP[s.appId!].name
-}
 function winSub(w: OsWindow): string {
   const role = windowRole(w.id), s = sf(w)
   if (role === 'settings') return 'Settings'
@@ -172,7 +159,7 @@ function winsFor(appId: string) {
     (w) => isBuiltin(w.surface) && (w.surface as BuiltinSurface).appId === appId && windowRole(w.id) !== 'system',
   )
   return wins.map((w) => ({
-    id: w.id, title: winTitle(w), sub: winSub(w),
+    id: w.id, title: windowView(w).detail, sub: winSub(w),
     min: !!(os.geoMap.value[w.id] || {}).min, active: os.state.activeId === w.id,
   }))
 }
@@ -209,6 +196,12 @@ const transientItems = computed<DockItem[]>(() =>
 
 // All items along the run (pinned then transient) — the span estimate and v-for both read this.
 const dockItems = computed(() => [...pinnedItems.value, ...transientItems.value])
+
+// What a screen reader says for a tile: its name, its windows and its unread count.
+function tileLabel(d: DockItem): string {
+  const count = d.windows.length, unread = !d.ref || isAppRef(d.ref) ? unreadFor(d.appId) : 0
+  return [d.name, count && (count === 1 ? '1 window' : `${count} windows`), unread && `${unread} unread`].filter(Boolean).join(', ')
+}
 
 function openItem(d: DockItem) {
   // Delegate to the shared resolver so settings/workspace refs route correctly — the same path
@@ -340,7 +333,7 @@ const ctxOptions = computed(() => dockContextOptions(os))
   <!-- click-catcher so the open chooser dismisses on an outside click -->
   <div v-if="os.state.dockMenu" class="fixed inset-0 z-[89999]" @pointerdown="closeMenu"></div>
 
-  <div class="absolute z-[90000]" :class="wrapClass">
+  <nav aria-label="Dock" class="absolute z-[90000]" :class="wrapClass">
     <!-- Right-click the tray (empty area) → the dock settings menu; a tile's own menu stops the
          event first so it wins over its icon. Keeps the dock revealed while open (update:open). -->
     <OSContextMenu :options="ctxOptions" @update:open="os.state.dockContextOpen = $event">
@@ -360,8 +353,8 @@ const ctxOptions = computed(() => dockContextOptions(os))
         <div :data-dock-key="slot.tile!.key" class="relative flex items-end [transition:transform_.18s,margin_.18s]" :class="hoverLift">
           <!-- Right-click a pinned tile → Remove from Dock. `.stop` keeps it from bubbling to the
                tray's own right-click (dock settings), so the tile menu wins over its own icon. -->
-          <OSContextMenu :options="tileMenuOptions(slot.tile!.pin!)" @update:open="os.state.dockContextOpen = $event">
-            <button class="relative inline-flex h-[40px] w-[40px] cursor-pointer items-center justify-center rounded-[9px] border-none bg-transparent p-0 [transition:transform_.15s]" @pointerdown="onPinPointerDown(slot.tile!, $event)" @contextmenu.stop>
+          <OSContextMenu :options="dockTileOptions(slot.tile!, os)" @update:open="os.state.dockContextOpen = $event">
+            <button :aria-label="tileLabel(slot.tile!)" class="relative inline-flex h-[40px] w-[40px] cursor-pointer items-center justify-center rounded-[9px] border-none bg-transparent p-0 [transition:transform_.15s]" @pointerdown="onPinPointerDown(slot.tile!, $event)" @keydown.enter.space.prevent="onIconClick(slot.tile!)" @contextmenu.stop>
               <AppIconTile :logo="slot.tile!.logo" :icon="slot.tile!.icon" :label="slot.tile!.name" :size="DOCK_ICON" radius="rounded-[9px]" glyph="size-[19px]" :shadow="iconShadow" />
               <DockBadge v-if="isAppRef(slot.tile!.ref!)" :count="unreadFor(slot.tile!.appId)" />
               <!-- running indicator: a second dot hints at multiple windows -->
@@ -372,18 +365,7 @@ const ctxOptions = computed(() => dockContextOptions(os))
             </button>
           </OSContextMenu>
 
-          <!-- window chooser popover -->
-          <div v-if="os.state.dockMenu===slot.tile!.key" class="absolute flex min-w-[210px] max-w-[280px] flex-col rounded-7 border border-outline-gray-2 bg-surface-base p-[5px] shadow-[var(--shadow-2xl)]" :class="popoverPlace" @pointerdown.stop>
-            <div class="px-[9px] pb-[6px] pt-[5px] text-[11px] font-semibold text-ink-gray-5">{{ slot.tile!.name }} — {{ slot.tile!.windows.length }} windows</div>
-            <button v-for="w in slot.tile!.windows" :key="w.id" class="flex w-full cursor-pointer items-center gap-2.5 rounded-6 border-none bg-transparent px-[9px] py-[7px] text-left hover:!bg-surface-gray-2" @click="pick(w.id)"
-              :style="{ background: w.active ? 'var(--surface-gray-3)' : 'transparent' }">
-              <span class="inline-flex h-[7px] w-[7px] flex-shrink-0 rounded-full" :style="{ background: w.min ? 'var(--outline-gray-3)' : 'var(--surface-green-5)' }"></span>
-              <span class="flex min-w-0 flex-1 flex-col">
-                <span class="overflow-hidden text-ellipsis whitespace-nowrap text-[12.5px] text-ink-gray-8">{{ w.title }}</span>
-                <span class="text-[11px] text-ink-gray-5">{{ w.sub }}{{ w.min ? ' · minimized' : '' }}</span>
-              </span>
-            </button>
-          </div>
+          <WindowChooser v-if="os.state.dockMenu === slot.tile!.key" :name="slot.tile!.name" :windows="slot.tile!.windows" :class="popoverPlace" @pick="pick" />
         </div>
         </Tooltip>
       </template>
@@ -394,7 +376,8 @@ const ctxOptions = computed(() => dockContextOptions(os))
       <!-- transient running-but-unpinned apps: gone when their last window closes -->
       <Tooltip v-for="d in transientItems" :key="d.key" :text="d.name" :placement="tipSide">
       <div class="relative flex items-end [transition:transform_.15s]" :class="hoverLift">
-        <button class="relative inline-flex h-[40px] w-[40px] cursor-pointer items-center justify-center rounded-[9px] border-none bg-transparent p-0" @click="onIconClick(d)">
+        <OSContextMenu :options="dockTileOptions(d, os)" @update:open="os.state.dockContextOpen = $event">
+        <button :aria-label="tileLabel(d)" class="relative inline-flex h-[40px] w-[40px] cursor-pointer items-center justify-center rounded-[9px] border-none bg-transparent p-0" @click="onIconClick(d)" @contextmenu.stop>
           <AppIconTile :logo="d.logo" :label="d.name" :size="DOCK_ICON" radius="rounded-[9px]" :shadow="iconShadow" />
           <DockBadge :count="unreadFor(d.appId)" />
           <span v-if="d.windows.length" class="absolute flex items-center gap-[3px]" :class="dotsPlace">
@@ -402,24 +385,15 @@ const ctxOptions = computed(() => dockContextOptions(os))
             <span v-if="d.windows.length>1" class="h-1 w-1 rounded-full" :class="dotClass"></span>
           </span>
         </button>
+        </OSContextMenu>
 
-        <div v-if="os.state.dockMenu===d.key" class="absolute flex min-w-[210px] max-w-[280px] flex-col rounded-7 border border-outline-gray-2 bg-surface-base p-[5px] shadow-[var(--shadow-2xl)]" :class="popoverPlace" @pointerdown.stop>
-          <div class="px-[9px] pb-[6px] pt-[5px] text-[11px] font-semibold text-ink-gray-5">{{ d.name }} — {{ d.windows.length }} windows</div>
-          <button v-for="w in d.windows" :key="w.id" class="flex w-full cursor-pointer items-center gap-2.5 rounded-6 border-none bg-transparent px-[9px] py-[7px] text-left hover:!bg-surface-gray-2" @click="pick(w.id)"
-            :style="{ background: w.active ? 'var(--surface-gray-3)' : 'transparent' }">
-            <span class="inline-flex h-[7px] w-[7px] flex-shrink-0 rounded-full" :style="{ background: w.min ? 'var(--outline-gray-3)' : 'var(--surface-green-5)' }"></span>
-            <span class="flex min-w-0 flex-1 flex-col">
-              <span class="overflow-hidden text-ellipsis whitespace-nowrap text-[12.5px] text-ink-gray-8">{{ w.title }}</span>
-              <span class="text-[11px] text-ink-gray-5">{{ w.sub }}{{ w.min ? ' · minimized' : '' }}</span>
-            </span>
-          </button>
-        </div>
+        <WindowChooser v-if="os.state.dockMenu === d.key" :name="d.name" :windows="d.windows" :class="popoverPlace" @pick="pick" />
       </div>
       </Tooltip>
 
       <div class="self-center" :class="[dividerShape, dividerClass]"></div>
       <Tooltip text="Finder" :placement="tipSide">
-      <button class="relative inline-flex h-[40px] w-[40px] cursor-pointer items-center justify-center rounded-[9px] border-none shadow-[var(--shadow-sm)] [transition:transform_.15s]" :class="[finderButtonClass, hoverLift]" @click="os.openFinder()">
+      <button aria-label="Finder" class="relative inline-flex h-[40px] w-[40px] cursor-pointer items-center justify-center rounded-[9px] border-none shadow-[var(--shadow-sm)] [transition:transform_.15s]" :class="[finderButtonClass, hoverLift]" @click="os.openFinder()">
         <span class="lucide-layout-grid size-[18px]"></span>
         <!-- the Finder's own running dot (it borrows no app tile's) -->
         <span v-if="finderWindow" class="absolute flex items-center" :class="dotsPlace">
@@ -429,5 +403,5 @@ const ctxOptions = computed(() => dockContextOptions(os))
       </Tooltip>
     </div>
     </OSContextMenu>
-  </div>
+  </nav>
 </template>

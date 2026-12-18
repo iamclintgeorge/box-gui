@@ -12,6 +12,7 @@ import { isUnlocked } from './box/session'
 import { startIdleLock } from './box/idle-lock'
 import { watchNotifications } from './box/notifications'
 import { initPower } from './box/power'
+import { initPaletteCommands } from './actions'
 import { loadSystem } from './box/system'
 import { useOS } from '@/desktop'
 import { faviconHref, applyFavicon } from '@/desktop/favicon'
@@ -175,6 +176,7 @@ async function boot() {
   // bridges the OS chrome to frappe-ui's theme engine — kept out of the pure actions graph).
   initAppearance()
   initPower()
+  initPaletteCommands(os, (doctype) => !!booted?.permissions[doctype]?.create)
 
   // 1. Hydrate the saved desktop FIRST — a deep-link layers onto the restored
   //    session, never wipes it.

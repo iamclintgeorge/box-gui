@@ -58,6 +58,15 @@ class State:
 
         self._change(add)
 
+    def forget_recent(self, site: str, ref: dict) -> None:
+        """A record that was deleted."""
+
+        def forget(data: dict) -> None:
+            recents = data.setdefault("recents", {})
+            recents[site] = [held for held in recents.get(site) or [] if held != ref]
+
+        self._change(forget)
+
     @property
     def wallpaper(self) -> str | None:
         return self._read().get("wallpaper")

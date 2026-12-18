@@ -224,6 +224,13 @@ def record_recent():
     return jsonify({"message": {"saved": True}})
 
 
+@desktop_api.post(f"{METHODS}forget_recent")
+def forget_recent():
+    state = service("state")
+    state.forget_recent(state.default_site, _json_object(request.get_json().get("surface_ref")))
+    return jsonify({"message": {"saved": True}})
+
+
 @desktop_api.post(f"{METHODS}set_wallpaper")
 def set_wallpaper():
     state, name = service("state"), request.get_json().get("name")

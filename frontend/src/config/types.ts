@@ -51,6 +51,7 @@ export interface PaletteItem {
   sub: string
   icon: string
   kindLabel: string
+  shortcut?: string
   run: () => void
 }
 

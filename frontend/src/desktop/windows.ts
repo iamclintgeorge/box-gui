@@ -4,7 +4,7 @@
 // comes from config/*. This slice owns "what windows exist and what they show".
 import { computed } from 'vue'
 import { appForDoctype, soleWorkspace, workspaceForDoctype } from '@/registry'
-import { recordRecent } from '@/recents'
+import { forgetRecent, recordRecent } from '@/recents'
 import { useWallpapers, wallpaperSelection, setSelection } from '@/wallpapers'
 import { bumpZ, geoMap, setGeo } from './geometry'
 import { isShown, shownWindows, topShown } from './spaces'
@@ -307,6 +307,7 @@ export function openNewWith(winId: string, dt: string, values: Record<string, un
 }
 // A record is gone: windows showing it go to its list, and Back never leads to it.
 export function forgetRecord(dt: string, name: string) {
+  forgetRecent(dt, name)
   const isGone = (s: Surface) => isBuiltin(s) && s.view === 'form' && s.doctype === dt && s.recordName === name
   for (const w of state.windows) {
     w.back = (w.back || []).filter((s) => !isGone(s))
