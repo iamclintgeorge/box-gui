@@ -1,6 +1,6 @@
 """The last desktop data of each site, in memory, so the desktop opens at once.
 
-Building it takes the site a few hundred milliseconds. The desktop starts from the last copy and then
+Reading it takes several requests to the site. The desktop starts from the last copy and then
 asks for changes, which replaces the copy.
 """
 
@@ -10,12 +10,14 @@ import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from box_gui.site_desk.desk import SiteDesk
+
 
 @dataclass(frozen=True)
 class Desk:
-    """Where the desktop's apps come from: the site's boot data, or just its apps, plus Harbor's."""
+    """Where the desktop's apps come from: the site's Desk, or just its list of apps, plus Harbor's."""
 
-    site_boot: dict | None = None
+    site_desk: SiteDesk | None = None
     framed_apps: list[dict] = field(default_factory=list)
     harbor_apps: list[dict] = field(default_factory=list)
     # False when the site did not answer: worth showing, not worth remembering.
@@ -40,6 +42,3 @@ class DeskCache:
         if desk.is_complete:
             self._desks[site] = desk
         return desk
-
-    def forget(self, site: str) -> None:
-        self._desks.pop(site, None)

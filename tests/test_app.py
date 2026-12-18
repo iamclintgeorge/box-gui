@@ -1,11 +1,17 @@
+import base64
 import json
+import tempfile
+from pathlib import Path
 
 from box_gui.app import create_app
 from box_gui.auth import SESSION_COOKIE, LoginResult, SessionSigner
 from box_gui.errors import BoxGUIError
 from box_gui.proxy import Upstream
 from box_gui.settings import Settings
+from box_gui.state import State
 from box_gui.vault import Vault
+from box_gui.wallpapers import Wallpapers
+from tests.site_data import CARD_LINKS, CARDS, DESK_PAGE, DOCTYPES
 
 
 class FakeLogin:
@@ -30,7 +36,7 @@ class FakePilot:
         return f"site-{self.logins}"
 
     def sites(self, pilot_sid):
-        return [{"name": "mysite1", "apps": ["frappe", "frappe_os"]}, {"name": "other", "apps": ["frappe"]}]
+        return [{"name": "mysite1", "apps": ["frappe"]}, {"name": "other", "apps": ["frappe"]}]
 
 
 class FakeHarbor:
@@ -53,11 +59,11 @@ class RunningHarbor:
 
 
 class FakeProxy:
-    """Answers like the site: the boot method returns boot data; `site-1` expires when asked."""
+    """Answers like the site: Desk's page and the lists behind it; `site-1` expires when asked."""
 
-    def __init__(self, expire_first=False, frappe_os=True, down=False):
+    def __init__(self, expire_first=False, has_desk=True, down=False):
         self.expire_first = expire_first
-        self.frappe_os = frappe_os
+        self.has_desk = has_desk
         self.down = down
         self.calls = []
 
@@ -65,41 +71,29 @@ class FakeProxy:
         self.calls.append((site, sid, method, path))
         if self.down:
             raise ConnectionRefusedError("down")
-        if path == "/api/method/frappe.apps.get_apps":
-            apps = [{"name": "crm", "title": "CRM", "route": "/crm", "logo": "/assets/crm/logo.svg"}]
-            return Upstream(200, [], json.dumps({"message": apps}).encode())
-        if not self.frappe_os and "frappe_os" in path:
-            return Upstream(417, [], b"{}")
         if self.expire_first and sid == "site-1":
             return Upstream(403, [], b'{"exc_type": "SessionExpired"}')
-        if path.startswith("/api/method/frappe_os.os_core.boot.boot"):
-            boot = {
-                "user": "Administrator",
-                "registry": {"schemaVersion": 1, "contributions": [{"type": "app", "name": "erpnext"}]},
-                "placements": [],
-            }
-            return Upstream(
-                200, [("Content-Type", "application/json")], json.dumps({"message": boot}).encode()
-            )
+        if path == "/desk" and self.has_desk:
+            return Upstream(200, [], DESK_PAGE.encode())
+        for part, data in self.answers().items():
+            if part in path:
+                return Upstream(200, [], json.dumps(data).encode())
         return Upstream(200, [("Content-Type", "text/plain")], f"{site} {path}".encode())
 
-
-class FakeState:
-    def __init__(self, site=""):
-        self.default_site = site
-        self.pins = {}
-
-    def set_default_site(self, site):
-        self.default_site = site
-
-    def save_pin(self, region, app_id, change):
-        self.pins[f"{region}:{app_id}"] = change
-
-    def delete_pin(self, region, app_id):
-        self.pins.pop(f"{region}:{app_id}", None)
+    def answers(self):
+        crm = {"name": "crm", "title": "CRM", "route": "/crm", "logo": "/assets/crm/logo.svg"}
+        meta = {"name": "ToDo", "module": "Desk", "fields": []}
+        return {
+            "frappe.apps.get_apps": {"message": [crm]},
+            "get_list?doctype=DocType": {"message": DOCTYPES},
+            "get_list?doctype=Workspace+Number+Card": {"message": CARD_LINKS},
+            "get_list?doctype=Number+Card": {"message": CARDS},
+            "getdoctype?doctype=ToDo": {"docs": [meta]},
+        }
 
 
 def make(site="mysite1", proxy=None, harbor=None):
+    folder = Path(tempfile.mkdtemp())
     services = {
         "login": FakeLogin(),
         "sessions": SessionSigner("key", 3600),
@@ -107,7 +101,8 @@ def make(site="mysite1", proxy=None, harbor=None):
         "pilot": FakePilot(),
         "harbor": harbor or FakeHarbor(),
         "proxy": proxy or FakeProxy(),
-        "state": FakeState(site),
+        "state": State(str(folder / "state.json"), site),
+        "wallpapers": Wallpapers(folder / "photos", folder / "uploads"),
         "background": lambda task: None,
     }
     app = create_app(Settings(), services)
@@ -131,7 +126,7 @@ def app_names(response):
 def test_everything_but_the_lock_screen_is_locked_at_first():
     client, _services = make()
     assert client.get("/box-api/session").get_json() == {"data": {"unlocked": False}}
-    assert client.get("/api/method/frappe_os.os_core.boot.boot").status_code == 401
+    assert client.get("/api/method/box_gui.boot").status_code == 401
     assert client.get("/desk").status_code == 401
     assert client.get("/box-api/settings").status_code == 401
 
@@ -158,16 +153,17 @@ def test_wrong_password_stays_locked():
 
 def test_boot_is_the_sites_with_the_box_apps_added_first():
     client, _services = unlocked()
-    assert app_names(client.get("/api/method/frappe_os.os_core.boot.boot")) == [
+    assert app_names(client.get("/api/method/box_gui.boot")) == [
         "box-pilot",
         "box-harbor",
-        "erpnext",
+        "frappe",
+        "gameplan",
     ]
 
 
 def test_without_a_default_site_the_desktop_has_the_box_apps_alone():
     client, services = unlocked(site="")
-    assert app_names(client.get("/api/method/frappe_os.os_core.boot.boot")) == ["box-pilot", "box-harbor"]
+    assert app_names(client.get("/api/method/box_gui.boot")) == ["box-pilot", "box-harbor"]
     assert services["proxy"].calls == []
     assert client.get("/desk").get_json()["error"]["code"] == "no_default_site"
 
@@ -191,8 +187,8 @@ def test_settings_list_the_sites_and_save_the_default():
     data = client.get("/box-api/settings").get_json()["data"]
     assert data["default_site"] == "mysite1"
     assert data["sites"] == [
-        {"name": "mysite1", "has_frappe_os": True},
-        {"name": "other", "has_frappe_os": False},
+        {"name": "mysite1"},
+        {"name": "other"},
     ]
     client.put("/box-api/settings", json={"default_site": "other"})
     assert services["state"].default_site == "other"
@@ -227,12 +223,12 @@ def test_box_api_writes_must_be_json():
     assert client.post("/box-api/session", data="password=right").status_code == 415
 
 
-BOOT = "/api/method/frappe_os.os_core.boot.boot"
-SAVE_PIN = "/api/method/frappe_os.os_core.placements.save_placement_override"
+BOOT = "/api/method/box_gui.boot"
+SAVE_PLACEMENT = "/api/method/box_gui.save_placement"
 
 
-def test_a_site_without_frappe_os_shows_its_apps_as_framed_windows():
-    client, _services = unlocked(proxy=FakeProxy(frappe_os=False))
+def test_a_site_whose_desk_cannot_be_read_shows_its_apps_as_framed_windows():
+    client, _services = unlocked(proxy=FakeProxy(has_desk=False))
     response = client.get(BOOT)
     assert app_names(response) == ["box-pilot", "box-harbor", "crm"]
     routes = [r["payload"].get("route") for r in response.get_json()["message"]["registry"]["contributions"]]
@@ -245,17 +241,44 @@ def test_an_unreachable_site_still_gives_a_desktop():
     assert client.get("/desk").status_code == 502
 
 
-def test_box_icons_are_remembered_by_box_gui_and_the_sites_by_the_site():
+def test_icons_are_remembered_by_box_gui_and_nothing_is_written_to_the_site():
     client, services = unlocked()
-    pin = {"region": "dock", "surface_ref": '{"app": "box-harbor"}', "hidden": 1}
-    assert client.post(SAVE_PIN, json=pin).status_code == 200
-    dock = [
-        p["ref"]["app"] for p in client.get(BOOT).get_json()["message"]["placements"] if p["region"] == "dock"
-    ]
-    assert dock == ["box-pilot"]
-    client.post(SAVE_PIN, json={"region": "dock", "surface_ref": '{"app": "erpnext"}', "hidden": 1})
-    assert services["proxy"].calls[-1][3] == SAVE_PIN
-    assert list(services["state"].pins) == ["dock:box-harbor"]
+    for app in ("box-harbor", "gameplan"):
+        pin = {"region": "dock", "surface_ref": json.dumps({"app": app}), "hidden": 1}
+        assert client.post(SAVE_PLACEMENT, json=pin).status_code == 200
+    placements = client.get(BOOT).get_json()["message"]["placements"]
+    assert [p["ref"]["app"] for p in placements if p["region"] == "dock"] == ["box-pilot", "frappe"]
+    assert {method for _site, _sid, method, _path in services["proxy"].calls} == {"GET"}
+    client.post("/api/method/box_gui.delete_placement", json=pin)
+    placements = client.get(BOOT).get_json()["message"]["placements"]
+    assert "gameplan" in [p["ref"]["app"] for p in placements if p["region"] == "dock"]
+    assert client.post(SAVE_PLACEMENT, json={"region": "dock", "surface_ref": "oops"}).status_code == 400
+    assert client.post(SAVE_PLACEMENT, data=pin).status_code == 415
+
+
+def test_doctypes_are_described_found_and_refused():
+    client, _services = unlocked()
+    call = lambda name, **q: client.get(f"/api/method/box_gui.{name}", query_string=q)  # noqa: E731
+    assert call("get_doctype_meta", doctype="ToDo").get_json()["message"]["can_create"] is True
+    assert call("get_doctype_meta", doctype="Secret").status_code == 404
+    envelope = call("resolve_doctype", doctype="ToDo").get_json()["message"]
+    assert {row["target"] for row in envelope["contributions"]} == {"ToDo"}
+    assert call("resolve_doctype", doctype="Secret").get_json() == {"message": None}
+    assert call("search_doctypes", text="todo").get_json() == {"message": ["ToDo"]}
+
+
+def test_a_wallpaper_is_uploaded_chosen_and_deleted():
+    client, _services = unlocked()
+    post = lambda method, **body: client.post(f"/api/method/box_gui.{method}", json=body)  # noqa: E731
+    image = base64.b64encode(b"RIFF\x00\x00\x00\x00WEBPdata").decode()
+    mine = post("upload_wallpaper", label="Beach", image=image, thumbnail=image).get_json()["message"]
+    assert client.get(mine["image"]).data.startswith(b"RIFF")
+    assert post("set_wallpaper", name=mine["name"]).status_code == 200
+    assert client.get(BOOT).get_json()["message"]["wallpaper"] == mine["name"]
+    assert post("set_wallpaper", name="nope").status_code == 404
+    assert post("delete_wallpaper", name="duotone").status_code == 403
+    assert post("delete_wallpaper", name=mine["name"]).status_code == 200
+    assert client.get(mine["image"]).status_code == 404
 
 
 def test_encoded_paths_reach_the_site_unchanged():
@@ -304,18 +327,11 @@ def test_an_app_installed_later_shows_up_as_a_change():
     assert "box-app-firefox" in app_names(client.get(BOOT))
 
 
-def test_the_desktop_reopens_from_memory_until_something_on_it_changes():
+def test_the_desktop_reopens_from_memory():
     client, services = unlocked()
-    boots = lambda: [c[3] for c in services["proxy"].calls].count(BOOT)  # noqa: E731
     client.get(BOOT)
     client.get(BOOT)
-    assert boots() == 1
-    client.post("/api/method/frappe_os.os_core.recents.record_recent", json={})
-    client.get(BOOT)
-    assert boots() == 1
-    client.post("/api/method/frappe_os.os_core.wallpapers.set_wallpaper", json={"name": "x"})
-    client.get(BOOT)
-    assert boots() == 2
+    assert [path for _site, _sid, _method, path in services["proxy"].calls].count("/desk") == 1
 
 
 def test_harbor_logos_are_served_as_images_only():

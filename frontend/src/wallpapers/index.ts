@@ -6,6 +6,7 @@
 // (initWallpapers), so useWallpapers() / wallpaperSelection() stay synchronous lookups for the picker
 // and desktop. It never re-orders the catalog; an optimistic append/remove keeps the UI live.
 import { reactive } from 'vue'
+import { sizeWallpaper } from '@/box/wallpaper-image'
 import { callPost } from '@/data/api'
 import type { BootData, WallpaperDef } from '@/types'
 import type { ServerWallpaper } from './types'
@@ -72,16 +73,16 @@ export function wallpaperSelection(): string | null {
 // ahead, corrected on the next boot.
 export function setSelection(id: string): void {
   store.selection = id
-  void callPost('frappe_os.os_core.wallpapers.set_wallpaper', { name: id })
+  void callPost('box_gui.set_wallpaper', { name: id })
 }
 
-// Upload a new private wallpaper from an already-uploaded image URL (ADR-0036): catalog it server-side
-// (always owner-scoped, non-global), append it to the local catalog, and select it. Returns the new id.
-export async function uploadWallpaper(label: string, image: string, dark = false): Promise<string> {
-  const row = (await callPost('frappe_os.os_core.wallpapers.upload_wallpaper', {
-    label,
-    image,
-    dark: dark ? 1 : 0,
+// Upload the user's own wallpaper: the browser sizes it, Box GUI keeps it, and it is selected at
+// once. Returns the new id.
+export async function uploadWallpaper(file: File, dark = false): Promise<string> {
+  const row = (await callPost('box_gui.upload_wallpaper', {
+    label: file.name.replace(/\.[^.]+$/, ''),
+    ...(await sizeWallpaper(file)),
+    dark,
   })) as ServerWallpaper
   const def = toDef(row)
   store.catalog.push(def)
@@ -92,7 +93,7 @@ export async function uploadWallpaper(label: string, image: string, dark = false
 // Remove one of the user's own wallpapers (ADR-0036): delete it server-side and drop it from the
 // catalog. If it was selected, the server clears the selection; mirror that so the default re-applies.
 export async function deleteWallpaper(id: string): Promise<void> {
-  await callPost('frappe_os.os_core.wallpapers.delete_wallpaper', { name: id })
+  await callPost('box_gui.delete_wallpaper', { name: id })
   store.catalog = store.catalog.filter((w) => w.id !== id)
   if (store.selection === id) store.selection = null
 }

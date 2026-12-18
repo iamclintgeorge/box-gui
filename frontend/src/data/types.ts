@@ -45,7 +45,7 @@ export interface DoctypeField {
 }
 
 // The live, permission-checked doctype meta a list/form loads when a doctype opens (ADR-0028) —
-// the return of `frappe_os.os_core.meta.get_doctype_meta`. This is the one response that carries
+// the return of `box_gui.get_doctype_meta`. This is the one response that carries
 // BOTH sides of the casing boundary (CONTEXT.md): snake_case Frappe-native meta at the top level
 // wrapping the camelCase OS-authored `contributions` list. Typed so a typo on the snake_case side
 // fails at typecheck instead of surfacing at runtime as untyped `any`.
@@ -70,7 +70,7 @@ export interface DoctypeMetaPayload {
 // A single Frappe wire filter — the shape the list-view controls emit
 // (`[fieldname, operator, value]`), optionally doctype-qualified
 // (`[doctype, fieldname, operator, value]`). `frappe.client.get_list` and the OS
-// `card_value` method both accept this list form alongside the field→value dict.
+// Number Card's `get_result` both accept this list form alongside the field→value dict.
 export type WireFilter = [string, string, unknown] | [string, string, string, unknown]
 
 // A list read's filters: the legacy field→value dict OR the controls' wire list

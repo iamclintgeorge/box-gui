@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/data/api', () => ({ callPost: vi.fn(async () => ({})) }))
 
+vi.mock('@/box/wallpaper-image', () => ({ sizeWallpaper: async () => ({ image: 'big', thumbnail: 'small' }) }))
+
 import { callPost } from '@/data/api'
 import {
   initWallpapers, useWallpapers, wallpaperSelection, setSelection, uploadWallpaper, deleteWallpaper,
@@ -51,7 +53,7 @@ describe('setSelection', () => {
     initWallpapers({ wallpapers: [row('Duotone'), row('Mist')] })
     setSelection('Mist')
     expect(wallpaperSelection()).toBe('Mist')
-    expect(callPost).toHaveBeenCalledWith('frappe_os.os_core.wallpapers.set_wallpaper', { name: 'Mist' })
+    expect(callPost).toHaveBeenCalledWith('box_gui.set_wallpaper', { name: 'Mist' })
   })
 })
 
@@ -61,9 +63,9 @@ describe('uploadWallpaper', () => {
     callPost.mockResolvedValueOnce(
       { name: 'w-new', label: 'Sunset', image: '/files/sunset.jpg', background: null, dark: true, isGlobal: false, isDefault: false },
     )
-    const id = await uploadWallpaper('Sunset', '/files/sunset.jpg', true)
+    const id = await uploadWallpaper({ name: 'Sunset.jpg' }, true)
     expect(id).toBe('w-new')
-    expect(callPost).toHaveBeenCalledWith('frappe_os.os_core.wallpapers.upload_wallpaper', { label: 'Sunset', image: '/files/sunset.jpg', dark: 1 })
+    expect(callPost).toHaveBeenCalledWith('box_gui.upload_wallpaper', { label: 'Sunset', image: 'big', thumbnail: 'small', dark: true })
     expect(useWallpapers().map((w) => w.id)).toEqual(['Duotone', 'w-new'])
     expect(wallpaperSelection()).toBe('w-new') // upload also selects, so the new one applies at once
   })
@@ -73,7 +75,7 @@ describe('deleteWallpaper', () => {
   it('removes the row and clears the selection when the deleted one was selected', async () => {
     initWallpapers({ wallpapers: [row('Duotone'), row('Mine', { isGlobal: false })], wallpaper: 'Mine' })
     await deleteWallpaper('Mine')
-    expect(callPost).toHaveBeenCalledWith('frappe_os.os_core.wallpapers.delete_wallpaper', { name: 'Mine' })
+    expect(callPost).toHaveBeenCalledWith('box_gui.delete_wallpaper', { name: 'Mine' })
     expect(useWallpapers().map((w) => w.id)).toEqual(['Duotone'])
     expect(wallpaperSelection()).toBeNull()
   })

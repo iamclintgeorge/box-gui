@@ -18,7 +18,7 @@ include = ["box_gui*"]
 exclude = ["tests*", "frontend*"]
 
 [tool.setuptools.package-data]
-"box_gui" = ["static/**/*"]
+"box_gui" = ["static/**/*", "manifests/**/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

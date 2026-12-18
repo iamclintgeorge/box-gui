@@ -47,9 +47,9 @@ def test_pilot_refusing_a_site_login_is_an_error():
 
 
 def test_pilot_lists_existing_sites_with_their_apps():
-    sites = [{"name": "a", "active_apps": ["frappe", "frappe_os"]}, {"name": "gone", "exists": False}]
+    sites = [{"name": "a", "active_apps": ["frappe", "crm"]}, {"name": "gone", "exists": False}]
     with mock.patch("box_gui.pilot.request_json", return_value=(200, headers(), sites)):
-        assert PilotAdmin("http://pilot").sites("p") == [{"name": "a", "apps": ["frappe", "frappe_os"]}]
+        assert PilotAdmin("http://pilot").sites("p") == [{"name": "a", "apps": ["frappe", "crm"]}]
 
 
 def test_the_proxy_signs_requests_in_and_keeps_site_cookies_away():

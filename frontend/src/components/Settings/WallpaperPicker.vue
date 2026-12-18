@@ -4,8 +4,7 @@
 // by category (Colors, Photos, …) with the user's uploads under "Your Wallpapers" (which holds the
 // Upload tile). The current wallpaper is ringed; own wallpapers carry a remove control. Selecting
 // persists the per-user choice; the catalog + writes are the src/wallpapers/ seam.
-import { computed } from 'vue'
-import { FileUploader } from 'frappe-ui'
+import { computed, ref } from 'vue'
 import { useOS } from '@/desktop'
 import { uploadWallpaper, deleteWallpaper } from '@/wallpapers'
 import type { WallpaperDef } from '@/types'
@@ -56,15 +55,25 @@ function thumbStyle(wp: WallpaperDef): Record<string, string> {
     : { background: wp.bg || '' }
 }
 
-function isImage(file: { type?: string }): string {
-  return file.type?.startsWith('image/') ? '' : 'Please choose an image file'
-}
+// A picked photo becomes the user's own wallpaper, then is selected. Photos default to dark chrome
+// (light labels + shadow read over most of them).
+const uploading = ref(false)
+const uploadError = ref('')
 
-// A newly uploaded File → a private wallpaper labelled from its filename, then selected. Uploaded
-// images default to dark chrome (light labels + shadow read over most photos).
-function addWallpaper(file: { file_url: string; file_name?: string }): void {
-  const label = (file.file_name || 'My wallpaper').replace(/\.[^.]+$/, '')
-  void uploadWallpaper(label, file.file_url, true)
+async function addWallpaper(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = '' // the same file can be picked again
+  if (!file) return
+  uploading.value = true
+  uploadError.value = ''
+  try {
+    await uploadWallpaper(file, true)
+  } catch {
+    uploadError.value = "This image can't be used as a wallpaper."
+  } finally {
+    uploading.value = false
+  }
 }
 </script>
 
@@ -74,21 +83,15 @@ function addWallpaper(file: { file_url: string; file_name?: string }): void {
       <h3 class="mb-[10px] text-[11px] font-medium uppercase tracking-wide text-ink-gray-5">{{ group.label }}</h3>
       <div class="grid grid-cols-4 gap-[14px]">
         <!-- Upload tile — only in the user's own section -->
-        <FileUploader v-if="group.own" fileTypes="image/*" :validateFile="isImage" @success="addWallpaper">
-          <template #default="{ openFileSelector, uploading }">
-            <button
-              class="flex w-full cursor-pointer flex-col gap-[7px] border-none bg-transparent p-0 [font-family:var(--font-sans)]"
-              @click="openFileSelector"
-            >
-              <span
-                class="flex h-[78px] w-full items-center justify-center rounded-[10px] border-2 border-dashed border-outline-gray-2 text-ink-gray-5"
-              >
-                <span class="size-5" :class="uploading ? 'lucide-loader-2 animate-spin' : 'lucide-plus'"></span>
-              </span>
-              <span class="text-center text-[12px] text-ink-gray-6">Upload</span>
-            </button>
-          </template>
-        </FileUploader>
+        <label v-if="group.own" class="flex w-full cursor-pointer flex-col gap-[7px]">
+          <input type="file" accept="image/*" class="sr-only" :disabled="uploading" @change="addWallpaper" />
+          <span
+            class="flex h-[78px] w-full items-center justify-center rounded-[10px] border-2 border-dashed border-outline-gray-2 text-ink-gray-5"
+          >
+            <span class="size-5" :class="uploading ? 'lucide-loader-2 animate-spin' : 'lucide-plus'"></span>
+          </span>
+          <span class="text-center text-[12px] text-ink-gray-6">Upload</span>
+        </label>
 
         <!-- Wallpaper tiles -->
         <div v-for="wp in group.items" :key="wp.id" class="group relative">
@@ -124,6 +127,7 @@ function addWallpaper(file: { file_url: string; file_name?: string }): void {
           </button>
         </div>
       </div>
+      <p v-if="group.own && uploadError" class="mt-2 text-[12px] text-ink-red-6">{{ uploadError }}</p>
     </section>
   </div>
 </template>

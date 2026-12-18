@@ -8,7 +8,7 @@ import { useRegistry } from '@/registry'
 import { state } from './state'
 import type { OsWindow } from '@/types'
 
-export const OS_FAVICON = '/assets/frappe_os/images/os-icon-192.png'
+export const OS_FAVICON = '/_box/images/box.svg'
 
 // Pure: the favicon href for a focused window. Only an ordinary app window carries its
 // app's branding into the tab; an unbranded app (no logo) keeps the OS icon rather than

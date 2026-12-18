@@ -178,7 +178,7 @@ export async function createDoc(
 // Break, the indicator spec, create/write permissions, the `os/` manifest, and the doctype's
 // scoped contributions. See DoctypeMetaPayload for the casing boundary this response straddles.
 export async function getDoctypeMeta(doctype: string): Promise<DoctypeMetaPayload> {
-  return call('frappe_os.os_core.meta.get_doctype_meta', { doctype })
+  return call('box_gui.get_doctype_meta', { doctype })
 }
 
 // The `{schemaVersion, contributions}` registry envelope for ONE uncurated doctype, resolved on
@@ -187,11 +187,11 @@ export async function getDoctypeMeta(doctype: string): Promise<DoctypeMetaPayloa
 // (asServerRegistry, ADR-0008). Null when the doctype is missing or the user may not read it — the
 // caller then falls back to the app's default window.
 export async function resolveDoctype(doctype: string): Promise<OsRegistryData | null> {
-  return call('frappe_os.os_core.registry.resolve_doctype', { doctype })
+  return call('box_gui.resolve_doctype', { doctype })
 }
 
 // A Desk Number Card's value, computed by Desk's own `get_result`, so it matches Desk (ADR-0043).
-export async function numberCardValue(card: DeskCard): Promise<number> {
+export async function numberCardValue(card: Omit<DeskCard, 'name' | 'label' | 'filters'> & { filters: DeskCard['filters'] | ListFilters }): Promise<number> {
   return call('frappe.desk.doctype.number_card.number_card.get_result', {
     doc: {
       document_type: card.doctype,
@@ -203,15 +203,18 @@ export async function numberCardValue(card: DeskCard): Promise<number> {
   })
 }
 
-// Live count of a doctype's rows (list and sidebar counts), or a sum of `fieldname` when given.
+// Live count of a doctype's rows (list and sidebar counts), or a sum of `fieldname` when given:
+// the same question a Number Card asks, so the same permission rules apply.
 export async function cardValue(
   doctype: string,
   filters?: ListFilters,
   fieldname?: string,
 ): Promise<number> {
-  return call('frappe_os.os_core.meta.card_value', {
+  return numberCardValue({
     doctype,
-    ...(filters ? { filters } : {}),
-    ...(fieldname ? { fieldname } : {}),
+    function: fieldname ? 'Sum' : 'Count',
+    aggregateField: fieldname ?? null,
+    parentDoctype: null,
+    filters: filters ?? [],
   })
 }

@@ -76,11 +76,10 @@ async function save(changes: Record<string, unknown>): Promise<void> {
   }
 }
 
-// Change the session user's own password. Not a doc save: it rides the rate-limited
-// `change_password` whitelisted method, which verifies the old password server-side (a wrong
-// current password or a rate-limit hit rejects with a message the dialog surfaces).
+// Change the session user's own password. Not a doc save: it uses Frappe's own method, which checks
+// the old password and the site's password policy; a refusal carries a message the dialog shows.
 export async function changePassword(oldPassword: string, newPassword: string): Promise<void> {
-  await callPost('frappe_os.os_core.account.change_password', { old_password: oldPassword, new_password: newPassword })
+  await callPost('frappe.core.doctype.user.user.update_password', { old_password: oldPassword, new_password: newPassword })
 }
 
 export function useAccount() {
