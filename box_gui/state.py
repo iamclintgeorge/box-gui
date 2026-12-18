@@ -1,10 +1,16 @@
-"""What Box GUI itself remembers: the default site, and how the user arranged its own icons."""
+"""What Box GUI itself remembers: the default site, and how the user arranged the desktop."""
 
 from __future__ import annotations
 
 import json
 import os
+import threading
+from collections.abc import Callable
 from pathlib import Path
+
+from box_gui.placements import ref_key
+
+RECENTS_KEPT = 50
 
 
 class State:
@@ -13,28 +19,73 @@ class State:
     def __init__(self, path: str, initial_site: str = ""):
         self.path = Path(path)
         self.initial_site = initial_site
+        self._lock = threading.Lock()
 
     @property
     def default_site(self) -> str:
         return self._read().get("default_site", self.initial_site) or ""
 
     def set_default_site(self, site: str) -> None:
-        self._write({**self._read(), "default_site": site})
+        self._change(lambda data: data.update(default_site=site))
 
     @property
-    def pins(self) -> dict[str, dict]:
-        """Changes to Pilot's, Harbor's and Harbor apps' icons, by `<region>:<app id>`. The site
-        stores its own apps' changes; it does not know these apps, so they are kept here."""
-        return self._read().get("pins") or {}
+    def placements(self) -> dict[str, dict]:
+        """The user's changes to icons, by `placements.ref_key`."""
+        return self._read().get("placements") or {}
 
-    def save_pin(self, region: str, app_id: str, change: dict) -> None:
-        key = f"{region}:{app_id}"
-        pins = self.pins
-        self._write({**self._read(), "pins": {**pins, key: {**pins.get(key, {}), **change}}})
+    def save_placement(self, region: str, ref: dict, change: dict) -> None:
+        """Add to what is already saved for this icon, so a rename keeps an earlier move."""
 
-    def delete_pin(self, region: str, app_id: str) -> None:
-        pins = {key: value for key, value in self.pins.items() if key != f"{region}:{app_id}"}
-        self._write({**self._read(), "pins": pins})
+        def save(data: dict) -> None:
+            saved = data.setdefault("placements", {})
+            key = ref_key(region, ref)
+            saved[key] = {**saved.get(key, {}), "region": region, "ref": ref, **change}
+
+        self._change(save)
+
+    def delete_placement(self, region: str, ref: dict) -> None:
+        self._change(lambda data: data.setdefault("placements", {}).pop(ref_key(region, ref), None))
+
+    def recents(self, site: str) -> list[dict]:
+        """The records last opened on a site, newest first."""
+        return (self._read().get("recents") or {}).get(site) or []
+
+    def add_recent(self, site: str, ref: dict) -> None:
+        def add(data: dict) -> None:
+            recents = data.setdefault("recents", {})
+            others = [held for held in recents.get(site) or [] if held != ref]
+            recents[site] = [ref, *others][:RECENTS_KEPT]
+
+        self._change(add)
+
+    @property
+    def wallpaper(self) -> str | None:
+        return self._read().get("wallpaper")
+
+    def set_wallpaper(self, name: str | None) -> None:
+        self._change(lambda data: data.update(wallpaper=name))
+
+    @property
+    def uploads(self) -> list[dict]:
+        """The user's own wallpapers."""
+        return self._read().get("uploads") or []
+
+    def add_upload(self, wallpaper: dict) -> None:
+        self._change(lambda data: data.setdefault("uploads", []).append(wallpaper))
+
+    def delete_upload(self, name: str) -> None:
+        def delete(data: dict) -> None:
+            data["uploads"] = [held for held in data.get("uploads") or [] if held["name"] != name]
+            if data.get("wallpaper") == name:
+                data["wallpaper"] = None
+
+        self._change(delete)
+
+    def _change(self, edit: Callable[[dict], object]) -> None:
+        with self._lock:
+            data = self._read()
+            edit(data)
+            self._write(data)
 
     def _read(self) -> dict:
         try:

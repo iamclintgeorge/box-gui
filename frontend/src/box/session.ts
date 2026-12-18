@@ -30,7 +30,7 @@ export async function lock(): Promise<void> {
 
 export interface BoxSettings {
   default_site: string
-  sites: { name: string; has_frappe_os: boolean }[]
+  sites: { name: string }[]
 }
 
 export const getSettings = (): Promise<BoxSettings> => boxApi('GET', '/settings')

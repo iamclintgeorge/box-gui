@@ -13,7 +13,6 @@ import type { RecordHit } from './types'
 export const RECORD_SEARCH_MIN_CHARS = 2
 export const RECORD_SEARCH_DEBOUNCE_MS = 180
 export const RECORD_RESULT_CAP = 8
-export const DOCTYPE_RESULT_CAP = 6
 
 const store = reactive<{ query: string; records: RecordHit[]; doctypes: string[] }>({
   query: '',
@@ -44,6 +43,9 @@ export function resetRecordSearch(): void {
 
 // A search call that degrades to its empty value instead of rejecting, so one failing
 // leg never drops the other's results (they land together via Promise.all).
+// A record without a title field is found by its name.
+const toHit = ({ doctype, name, title }: RecordHit): RecordHit => ({ doctype, name, title: title?.trim() || name })
+
 function searchCall<T>(method: string, params: Record<string, unknown>, empty: T): Promise<T> {
   return call(method, params).catch(() => empty)
 }
@@ -57,12 +59,12 @@ export function queueRecordSearch(query: string): void {
   const mine = ++seq
   timer = setTimeout(() => {
     Promise.all([
-      searchCall<RecordHit[]>('frappe_os.os_core.search.search_records', { text: q, limit: RECORD_RESULT_CAP }, []),
-      searchCall<string[]>('frappe_os.os_core.search.search_doctypes', { text: q, limit: DOCTYPE_RESULT_CAP }, []),
+      searchCall<RecordHit[]>('frappe.utils.global_search.search', { text: q, limit: RECORD_RESULT_CAP }, []),
+      searchCall<string[]>('box_gui.search_doctypes', { text: q }, []),
     ]).then(([records, doctypes]) => {
       if (mine !== seq) return
       store.query = q
-      store.records = Array.isArray(records) ? records : []
+      store.records = Array.isArray(records) ? records.map(toHit) : []
       store.doctypes = Array.isArray(doctypes) ? doctypes : []
     })
   }, RECORD_SEARCH_DEBOUNCE_MS)

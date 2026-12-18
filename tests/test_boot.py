@@ -1,57 +1,71 @@
-from box_gui.boot import box_only_boot, with_box_apps
+import json
 
-PILOT = {
-    "id": "box-pilot",
-    "title": "Pilot",
-    "url": "http://pilot.box.localhost/",
-    "logo": "http://p/favicon.svg",
-}
-HARBOR = {"id": "box-harbor", "title": "Harbor", "url": "http://harbor.box.localhost/", "logo": ""}
+import pytest
 
+from box_gui.boot import build_boot
+from box_gui.desk_cache import Desk
+from box_gui.state import State
+from tests.site_data import site_desk
 
-def by_type(boot, kind):
-    return [row for row in boot["registry"]["contributions"] if row["type"] == kind]
+PILOT = {"id": "box-pilot", "title": "Pilot", "url": "http://pilot/", "logo": "http://p/favicon.svg"}
+HARBOR = {"id": "box-harbor", "title": "Harbor", "url": "http://harbor/", "logo": ""}
 
 
-def test_box_apps_become_framed_apps_in_the_desktops_own_vocabulary():
-    boot = with_box_apps({"registry": {"schemaVersion": 1, "contributions": []}, "placements": []}, [PILOT])
-    (app,) = by_type(boot, "app")
+@pytest.fixture
+def state(tmp_path):
+    return State(str(tmp_path / "state.json"))
+
+
+def build(desk, state, apps=(PILOT, HARBOR)):
+    return build_boot(desk, list(apps), state, "mysite1", [])
+
+
+def names(boot, kind="app"):
+    return [row["name"] for row in boot["registry"]["contributions"] if row["type"] == kind]
+
+
+def pins(boot, region):
+    key = "order" if region == "dock" else "row"
+    shown = [pin for pin in boot["placements"] if pin["region"] == region]
+    return [pin["ref"].get("app") for pin in sorted(shown, key=lambda pin: pin["position"][key])]
+
+
+def test_box_apps_become_framed_apps_in_the_desktops_own_vocabulary(state):
+    boot = build(Desk(), state, [PILOT])
+    app, surface, applet = boot["registry"]["contributions"]
     assert app["payload"] == {"id": "box-pilot", "name": "Pilot", "logo": "http://p/favicon.svg"}
-    (applet,) = by_type(boot, "applet")
-    assert applet["payload"]["kind"] == "framed"
-    assert applet["payload"]["route"] == "http://pilot.box.localhost/"
-    (surface,) = by_type(boot, "default-surface")
-    assert surface["payload"] == {"applet": "box-pilot-window"}
+    assert surface["payload"] == {"applet": "box-pilot-web"}
+    assert (applet["payload"]["kind"], applet["payload"]["route"]) == ("framed", "http://pilot/")
+    assert (boot["user"], boot["csrf_token"], boot["workspaces"]) == ("Administrator", "", {})
 
 
-def test_site_contributions_and_pins_are_kept_after_the_box_apps():
-    site_app = {"type": "app", "name": "erpnext", "order": 0}
-    site_pins = [
-        {"region": "dock", "ref": {"app": "erpnext"}, "position": {"order": 0}},
-        {"region": "desktop", "ref": {"app": "erpnext"}, "position": {"column": 0, "row": 0}},
-        {"region": "desktop", "ref": {"app": "hrms"}, "position": {"column": 0, "row": 1}},
-    ]
-    boot = with_box_apps(
-        {"registry": {"schemaVersion": 1, "contributions": [site_app]}, "placements": site_pins},
-        [PILOT, HARBOR],
+def test_box_apps_lead_the_dock_and_follow_the_sites_apps_on_the_desktop(state):
+    boot = build(Desk(site_desk()), state)
+    assert pins(boot, "dock") == ["box-pilot", "box-harbor", "frappe", "gameplan"]
+    assert pins(boot, "desktop") == ["frappe", "gameplan", "box-pilot", "box-harbor"]
+    assert names(boot) == ["box-pilot", "box-harbor", "frappe", "gameplan"]
+
+
+def test_the_users_changes_apply_and_vanish_with_the_app(state):
+    state.save_placement("dock", {"app": "gameplan"}, {"hidden": True})
+    state.save_placement(
+        "desktop", {"doctype": "ToDo"}, {"position": {"column": 1, "row": 0}, "label": "Jobs"}
     )
-    assert [row["name"] for row in by_type(boot, "app")] == ["box-pilot", "box-harbor", "erpnext"]
-    dock = [p for p in boot["placements"] if p["region"] == "dock"]
-    assert [p["ref"]["app"] for p in sorted(dock, key=lambda p: p["position"]["order"])] == [
-        "box-pilot",
-        "box-harbor",
-        "erpnext",
-    ]
-    box_desktop = [
-        p["position"]["row"]
-        for p in boot["placements"]
-        if p["region"] == "desktop" and p["ref"]["app"].startswith("box-")
-    ]
-    assert box_desktop == [2, 3]
+    state.add_recent("mysite1", {"doctype": "ToDo", "name": "1"})
+    boot = build(Desk(site_desk()), state)
+    assert pins(boot, "dock") == ["box-pilot", "box-harbor", "frappe"]
+    (own,) = [pin for pin in boot["placements"] if "inherited" not in pin]
+    assert own["label"] == "Jobs"
+    assert boot["recents"] == [{"ref": {"doctype": "ToDo", "name": "1"}}]
+    without_site = build(Desk(), state)
+    assert pins(without_site, "desktop") == ["box-pilot", "box-harbor"]
+    assert without_site["recents"] == []
 
 
-def test_a_desktop_without_a_site_has_the_box_apps_alone():
-    boot = box_only_boot([PILOT])
-    assert boot["user"] == "Administrator"
-    assert [row["name"] for row in by_type(boot, "app")] == ["box-pilot"]
-    assert boot["wallpapers"] == []  # the desktop then shows its own built-in one
+def test_the_version_ignores_recents_but_not_icons(state):
+    version = build(Desk(site_desk()), state)["box_version"]
+    state.add_recent("mysite1", {"doctype": "ToDo", "name": "1"})
+    assert build(Desk(site_desk()), state)["box_version"] == version
+    state.save_placement("dock", {"app": "gameplan"}, {"hidden": True})
+    assert build(Desk(site_desk()), state)["box_version"] != version
+    json.dumps(build(Desk(site_desk()), state))

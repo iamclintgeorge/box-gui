@@ -107,11 +107,11 @@ describe('save — only the allow-list reaches the wire', () => {
   })
 })
 
-describe('changePassword — rides the rate-limited whitelisted method', () => {
+describe("changePassword — uses Frappe's own method", () => {
   it('POSTs both passwords as snake_case params, not a doc save', async () => {
     api.callPost.mockResolvedValue(null)
     await changePassword('old-secret', 'new-secret')
-    expect(api.callPost).toHaveBeenCalledWith('frappe_os.os_core.account.change_password', {
+    expect(api.callPost).toHaveBeenCalledWith('frappe.core.doctype.user.user.update_password', {
       old_password: 'old-secret',
       new_password: 'new-secret',
     })

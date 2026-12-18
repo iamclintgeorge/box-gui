@@ -9,10 +9,6 @@ import type { BoxSettings } from "./session";
 const settings = ref<BoxSettings | null>(null);
 const message = ref("");
 const options = computed(() => (settings.value?.sites ?? []).map((site) => ({ label: site.name, value: site.name })));
-const needsFrappeOS = computed(() => {
-	const site = settings.value?.sites.find((s) => s.name === settings.value?.default_site);
-	return !!site && !site.has_frappe_os;
-});
 
 onMounted(async () => {
 	try {
@@ -50,9 +46,6 @@ async function choose(site: string) {
 				@update:modelValue="choose"
 			/>
 		</div>
-		<p v-if="needsFrappeOS" class="text-[11.5px] text-ink-gray-5">
-			Frappe OS isn't installed on this site, so its apps open as web pages instead of native windows.
-		</p>
 		<p v-if="message" class="text-[11.5px] text-ink-red-6">{{ message }}</p>
 	</div>
 </template>

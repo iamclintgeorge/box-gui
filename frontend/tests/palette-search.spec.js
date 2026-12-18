@@ -9,12 +9,12 @@ vi.mock('@/data/api', () => ({ call: vi.fn() }))
 import { call } from '@/data/api'
 import {
   queueRecordSearch, recordHits, doctypeHits, resetRecordSearch,
-  RECORD_SEARCH_DEBOUNCE_MS, RECORD_RESULT_CAP, DOCTYPE_RESULT_CAP,
+  RECORD_SEARCH_DEBOUNCE_MS, RECORD_RESULT_CAP,
 } from '../src/desktop/palette-search'
 
 const HIT = { doctype: 'ToDo', name: 'td-1', title: 'Ship the demo' }
-const RECORDS = 'frappe_os.os_core.search.search_records'
-const DOCTYPES = 'frappe_os.os_core.search.search_doctypes'
+const RECORDS = 'frappe.utils.global_search.search'
+const DOCTYPES = 'box_gui.search_doctypes'
 
 const answerWith = (records, doctypes) => (method) =>
   method === RECORDS ? Promise.resolve(records) : Promise.resolve(doctypes)
@@ -40,7 +40,7 @@ describe('queueRecordSearch', () => {
     expect(call).not.toHaveBeenCalled()
     await settle()
     expect(call).toHaveBeenCalledWith(RECORDS, { text: 'demo', limit: RECORD_RESULT_CAP })
-    expect(call).toHaveBeenCalledWith(DOCTYPES, { text: 'demo', limit: DOCTYPE_RESULT_CAP })
+    expect(call).toHaveBeenCalledWith(DOCTYPES, { text: 'demo' })
     expect(recordHits('demo')).toEqual([HIT])
     expect(doctypeHits('demo')).toEqual(['ToDo Settings'])
     expect(recordHits(' demo ')).toEqual([HIT]) // lookup trims like the queue does

@@ -53,7 +53,7 @@ export function isRealUser(user: string | null | undefined): user is string {
 export async function getBoot(): Promise<BootData> {
   if (cached) return cached
   const injected = fromWindow()
-  cached = injected.user ? injected : ((await call('frappe_os.os_core.boot.boot')) as BootData)
+  cached = injected.user ? injected : ((await call('box_gui.boot')) as BootData)
   setCsrf(cached.csrf_token)
   return cached
 }
