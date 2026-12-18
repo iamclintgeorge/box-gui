@@ -8,6 +8,7 @@ import json
 from flask import Blueprint, Response, current_app, jsonify, request, send_from_directory
 
 from box_gui import __version__
+from box_gui.app_icons import ICONS_URL
 from box_gui.boot import build_boot
 from box_gui.catalog import HARBOR_LOGO_PATH, framed_site_apps, harbor_apps, system_apps
 from box_gui.context import (
@@ -194,6 +195,26 @@ def delete_placement():
     body = request.get_json()
     service("state").delete_placement(_region(body), _json_object(body.get("surface_ref")))
     return jsonify({"message": {"deleted": True}})
+
+
+@desktop_api.post(f"{METHODS}set_app_icon")
+def set_app_icon():
+    """Give an app an icon of the user's own; with no `image`, its original one again."""
+    body, state, icons = request.get_json(), service("state"), service("app_icons")
+    app = body.get("app")
+    rows = _build(current_desk())["registry"]["contributions"]
+    if app not in {row["name"] for row in rows if row["type"] == "app"}:
+        raise BoxGUIError("DoesNotExistError", "There is no such app.", 404)
+    previous = state.app_icons.get(app)
+    url = icons.save(body["image"]) if body.get("image") else None
+    state.set_app_icon(app, url)
+    icons.delete(previous)
+    return jsonify({"message": {"logo": url}})
+
+
+@desktop_api.get(f"{ICONS_URL}/<file>")
+def app_icon_file(file: str):
+    return send_from_directory(service("app_icons").folder.absolute(), file, max_age=31536000)
 
 
 @desktop_api.post(f"{METHODS}record_recent")

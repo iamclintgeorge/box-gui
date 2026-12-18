@@ -17,6 +17,7 @@ import { tileMenuOptions } from "@/placements/tile-menu";
 import type { SurfaceRef, ResolvedPlacement } from "@/types";
 import { dirtyWindows } from "@/desktop/working-state";
 import AppIconTile from "./components/AppIconTile.vue";
+import AppIconDialog from "./box/AppIconDialog.vue";
 import AppSwitcher from "./box/AppSwitcher.vue";
 import { isReloading } from "./box/reload";
 import SnapPreview from "./components/SnapPreview.vue";
@@ -356,6 +357,7 @@ onBeforeUnmount(() => {
 		<AppSwitcher />
 		<CloseConfirmDialog />
 		<AboutDialog />
+		<AppIconDialog />
 		<FullscreenPrompt />
 		<ToastProvider />
 		<div id="os-popover-layer" class="absolute z-[94000]"></div>

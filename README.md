@@ -25,7 +25,7 @@ It is only for the person at the box. Everyone else keeps using `frappe.local`, 
 - **Harbor's apps**: self-hosted apps running in Harbor appear beside your Frappe apps
 - **One unlock**: the Pilot admin password unlocks the desktop and signs you in to Pilot and Harbor
 - **Always up to date**: apps you install or remove join or leave the open desktop without a reload
-- **Make it yours**: wallpapers, icon positions and recent items are saved on the box
+- **Make it yours**: wallpapers, app icons (right-click ▸ Set App Icon), icon positions and recent items are saved on the box
 
 ## Requirements
 
@@ -67,7 +67,7 @@ Box GUI reads its settings from environment variables:
 | `BOX_GUI_SITE_API_URL` | `http://127.0.0.1:8000` | The bench's web server |
 | `BOX_GUI_HARBOR_API_URL` | `http://127.0.0.1:7100` | Harbor's API |
 | `BOX_GUI_SITE` | (none) | The default site, until you choose one in Settings ▸ Site |
-| `BOX_GUI_STATE_PATH` | `/var/lib/box-gui/state.json` | The default site, icons, recents and wallpaper. Uploaded wallpapers go in a folder beside it |
+| `BOX_GUI_STATE_PATH` | `/var/lib/box-gui/state.json` | The default site, icons, recents and wallpaper. Uploaded wallpapers and app icons go in folders beside it |
 | `BOX_GUI_SECRET_PATH` | `/var/lib/box-gui/secret` | The session signing key, created on first start |
 | `BOX_GUI_SESSION_HOURS` | `12` | How long an unlock lasts |
 | `BOX_GUI_PILOT_URL`, `BOX_GUI_HARBOR_URL` | (derived) | The address of the Pilot or Harbor window, for development without the box's nginx |

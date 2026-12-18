@@ -2,7 +2,7 @@
 // tile shows "Open" (the tile-click action, openRef) — a doctype/record shortcut included, so all
 // tiles share one open path — then, only for an app whose click opens a full-window applet (raven's
 // chat), "Open Workspaces" to reach its workbench hub; then the management group: "Rename" (desktop
-// only, when the caller wires `onRename`) and "Remove". Remove funnels through removeResolvedPlacement, so a tile
+// only, when the caller wires `onRename`), "Set App Icon…" (an app's icon) and "Remove". Remove funnels through removeResolvedPlacement, so a tile
 // reuses the exact remove path the Window-menu verbs and Favorites share (ADR-0023): an INHERITED pin
 // is tombstoned with a hidden override, an OWN pin's row is deleted — never a shared-layer row delete.
 // The labels stay bare — the menu is already contextual (it opened on this tile), so it needs no
@@ -12,6 +12,7 @@
 import { removeResolvedPlacement } from '@/placements'
 import { opensAppletOnClick } from '@/surface'
 import { workspaceGroups } from '@/registry'
+import { iconDialogApp, showsAppLogo } from '@/box/app-icon'
 import { openRef, openAppWorkbench } from '@/desktop/windows'
 import type { ResolvedPlacement, SurfaceRef } from '@/types'
 import type { ContextMenuOption } from '@/components/OSContextMenu.vue'
@@ -23,7 +24,7 @@ export interface TileMenuHooks {
 }
 
 export function tileMenuOptions(pin: ResolvedPlacement, hooks: TileMenuHooks = {}): ContextMenuOption[] {
-  return [...openItems(pin), ...renameItem(pin, hooks), removeItem(pin)]
+  return [...openItems(pin), ...renameItem(pin, hooks), ...iconItem(pin), removeItem(pin)]
 }
 
 // "Rename" — a desktop-only management verb that starts the inline label edit. Present only when the
@@ -34,6 +35,12 @@ function renameItem(pin: ResolvedPlacement, hooks: TileMenuHooks): ContextMenuOp
   if (pin.region !== 'desktop' || !hooks.onRename) return []
   // keepsFocus: onRename focuses the inline input — the menu must not pull focus back to the tile.
   return [{ label: 'Rename', icon: 'lucide-pencil', onClick: hooks.onRename, keepsFocus: true }]
+}
+
+// The new icon belongs to the app, so it shows in the dock, on the desktop and on the app's windows.
+function iconItem(pin: ResolvedPlacement): ContextMenuOption[] {
+  if (!showsAppLogo(pin.ref)) return []
+  return [{ label: 'Set App Icon…', icon: 'lucide-image', onClick: () => { iconDialogApp.value = pin.ref.app! } }]
 }
 
 // The open verbs for ANY tile — every pin runs the same tile-click action (openRef, ADR-0023/0024):

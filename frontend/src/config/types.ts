@@ -14,6 +14,9 @@ export interface AppDef {
   glyph: string
   hex: string
   logo: string
+  // Set when `logo` is the user's own choice (box/app-icon.ts); `defaultLogo` is the app's.
+  customLogo?: boolean
+  defaultLogo?: string
   hasDashboard: boolean
   dashTitle: string
   recentDoctype: string

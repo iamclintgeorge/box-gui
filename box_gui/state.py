@@ -81,6 +81,22 @@ class State:
 
         self._change(delete)
 
+    @property
+    def app_icons(self) -> dict[str, str]:
+        """The addresses of the icons the user gave apps, by app."""
+        return self._read().get("app_icons") or {}
+
+    def set_app_icon(self, app: str, url: str | None) -> None:
+        """None gives the app its own icon back."""
+
+        def save(data: dict) -> None:
+            icons = data.setdefault("app_icons", {})
+            icons.pop(app, None)
+            if url:
+                icons[app] = url
+
+        self._change(save)
+
     def _change(self, edit: Callable[[dict], object]) -> None:
         with self._lock:
             data = self._read()

@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 
 from flask import Flask, Response, jsonify, redirect, request, send_from_directory
 
+from box_gui.app_icons import AppIcons
 from box_gui.auth import SESSION_COOKIE, PilotLogin, SessionSigner
 from box_gui.catalog import window_url
 from box_gui.context import (
@@ -65,6 +66,7 @@ def create_app(config: Settings | None = None, services: dict | None = None) -> 
         "wallpapers": lambda: Wallpapers(
             STATIC_DIR / "_box" / "wallpapers", Path(config.state_path).parent / "wallpapers"
         ),
+        "app_icons": lambda: AppIcons(Path(config.state_path).parent / "app-icons"),
         "background": lambda: lambda task: threading.Thread(target=task, daemon=True).start(),
         "harbor": lambda: Harbor(config.harbor_api_url),
         "proxy": lambda: SiteProxy(config.site_api_url),

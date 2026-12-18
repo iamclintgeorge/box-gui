@@ -5,6 +5,7 @@ from pathlib import Path
 
 from box_gui import __version__
 from box_gui.app import create_app
+from box_gui.app_icons import AppIcons
 from box_gui.auth import SESSION_COOKIE, LoginResult, SessionSigner
 from box_gui.errors import BoxGUIError
 from box_gui.proxy import Upstream
@@ -114,6 +115,7 @@ def make(site="mysite1", proxy=None, harbor=None):
         "proxy": proxy or FakeProxy(),
         "state": State(str(folder / "state.json"), site),
         "wallpapers": Wallpapers(folder / "photos", folder / "uploads"),
+        "app_icons": AppIcons(folder / "app-icons"),
         "background": lambda task: None,
     }
     app = create_app(Settings(), services)
@@ -390,3 +392,33 @@ def test_versions_leave_out_a_part_that_is_down():
         {"name": "Harbor", "version": None},
     ]
 
+
+SET_ICON = "/api/method/box_gui.set_app_icon"
+PNG = base64.b64encode(b"\x89PNG\r\n\x1a\ndata").decode()
+
+
+def app_payload(client, app):
+    rows = client.get(BOOT).get_json()["message"]["registry"]["contributions"]
+    return next(row["payload"] for row in rows if row["type"] == "app" and row["name"] == app)
+
+
+def test_an_app_gets_its_own_icon_and_the_original_back():
+    client, services = unlocked()
+    original = app_payload(client, "frappe")
+    first = client.post(SET_ICON, json={"app": "frappe", "image": PNG}).get_json()["message"]["logo"]
+    second = client.post(SET_ICON, json={"app": "frappe", "image": PNG}).get_json()["message"]["logo"]
+    shown = app_payload(client, "frappe")
+    assert (shown["logo"], shown["defaultLogo"]) == (second, original["logo"])
+    assert client.get(second).data.startswith(b"\x89PNG")
+    assert client.get(first).status_code == 404
+    client.post(SET_ICON, json={"app": "frappe"})
+    assert app_payload(client, "frappe") == original
+    assert list(services["app_icons"].folder.iterdir()) == []
+
+
+def test_icons_are_png_images_of_apps_on_the_desktop():
+    client, _services = unlocked()
+    svg = base64.b64encode(b"<svg>").decode()
+    assert client.post(SET_ICON, json={"app": "frappe", "image": svg}).status_code == 400
+    assert client.post(SET_ICON, json={"app": "nope", "image": PNG}).status_code == 404
+    assert client.post(SET_ICON, data={"app": "frappe"}).status_code == 415
