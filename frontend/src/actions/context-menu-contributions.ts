@@ -6,6 +6,8 @@
 // This is the DATA half (Commands + Actions + run Handlers + the live-state overlays), imported by
 // project.ts into the merged set; the render projectors live in context-menus.ts (which imports
 // project.ts), keeping the same data/projector split as menu-contributions.ts / menubar.ts.
+import { cleanUpDesktop, sortDesktopByName } from '@/placements/arrange'
+import { canUndo, undoPlacement } from '@/placements/undo'
 import { registerRunHandlers } from './contributions'
 import { DESKTOP_CONTEXT_REGION, DOCK_CONTEXT_REGION } from './regions'
 import type { Action, Command } from './types'
@@ -25,6 +27,9 @@ registerRunHandlers({
   'dock-position-bottom': ({ os }) => os.setDockPosition('bottom'),
   'dock-position-right': ({ os }) => os.setDockPosition('right'),
   'open-dock-settings': ({ os }) => os.openSettings('Dock'),
+  'undo-icons': () => undoPlacement(),
+  'clean-up-icons': () => cleanUpDesktop(),
+  'sort-icons': () => sortDesktopByName(),
 })
 
 // ── the declarative half: one Command per verb, one Action placing it into its Region ──
@@ -34,6 +39,9 @@ const run = (id: string, title: string, ref: string): Command =>
 
 export const CONTEXT_MENU_COMMANDS: Command[] = [
   // desktop (right-click the wallpaper)
+  run('frappe.desktop.undo', 'Undo', 'undo-icons'),
+  run('frappe.desktop.clean-up', 'Clean Up', 'clean-up-icons'),
+  run('frappe.desktop.sort', 'Sort by Name', 'sort-icons'),
   run('frappe.desktop.wallpaper', 'Change Wallpaper…', 'open-wallpaper'),
   // dock — the auto-hide toggle is a live-state PAIR (only one renders, see suppressedDockHidingCommands)
   run('frappe.dock.hiding-on', 'Turn Hiding On', 'dock-hiding-on'),
@@ -49,7 +57,10 @@ const place = (command: string, region: string, group: string, order: number, ov
   ({ command, region, sourceApp: 'frappe', group, order, ...over })
 
 export const CONTEXT_MENU_ACTIONS: Action[] = [
-  place('frappe.desktop.wallpaper', DESKTOP_CONTEXT_REGION, 'a', 0),
+  place('frappe.desktop.undo', DESKTOP_CONTEXT_REGION, 'a', 0),
+  place('frappe.desktop.clean-up', DESKTOP_CONTEXT_REGION, 'a', 1),
+  place('frappe.desktop.sort', DESKTOP_CONTEXT_REGION, 'a', 2),
+  place('frappe.desktop.wallpaper', DESKTOP_CONTEXT_REGION, 'b', 3),
   // The hiding pair shares order 0 — only one ever survives suppression, so they never collide. The
   // three position verbs nest under one submenu; "Dock Settings…" sits below a divider (group 'b').
   place('frappe.dock.hiding-on', DOCK_CONTEXT_REGION, 'a', 0),
@@ -61,6 +72,9 @@ export const CONTEXT_MENU_ACTIONS: Action[] = [
 ]
 
 // ── live-state overlays (the same shape the menu bar's fullscreen toggle uses) ──
+
+// Undo shows once an icon was moved, renamed, added or removed.
+export const suppressedDesktopCommands = (): Set<string> => new Set(canUndo() ? [] : ['frappe.desktop.undo'])
 
 // The auto-hide toggle's dead half: when hiding is ON, the "Turn Hiding On" verb is dropped (and
 // vice-versa), so the menu shows one correctly-labelled toggle without a literal ternary in the view.

@@ -174,6 +174,20 @@ export async function createDoc(
   return (await parse(res)).data
 }
 
+// Upload into a folder of the site's files, privately: only people who may see the File can open it.
+export async function uploadFile(file: File, folder: string): Promise<FrappeDoc> {
+  const form = new FormData()
+  form.append('file', file, file.name)
+  form.append('folder', folder)
+  form.append('is_private', '1')
+  const res = await fetch('/api/method/upload_file', {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'X-Frappe-CSRF-Token': getCsrf() },
+    body: form,
+  })
+  return (await parse(res)).message
+}
+
 export async function deleteDoc(doctype: string, name: string): Promise<void> {
   const res = await fetch(`/api/resource/${encodeURIComponent(doctype)}/${encodeURIComponent(name)}`, {
     method: 'DELETE',

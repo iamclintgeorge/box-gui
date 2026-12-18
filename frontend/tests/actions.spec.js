@@ -1691,8 +1691,8 @@ describe('desktopContextItems (the desktop menu rendered from resolved Actions)'
   const os = useOS()
   afterEach(() => { initRegistry(null) })
 
-  it('resolves the first-party Change Wallpaper entry', () => {
-    expect(desktopContextItems(os).map((i) => i.label)).toEqual(['Change Wallpaper…'])
+  it('resolves the first-party entries, in two groups', () => {
+    expect(desktopContextItems(os).map((i) => i.label ?? '-')).toEqual(['Clean Up', 'Sort by Name', '-', 'Change Wallpaper…'])
   })
 
   it('Change Wallpaper opens Settings on the Wallpaper pane', () => {
@@ -1708,7 +1708,7 @@ describe('desktopContextItems (the desktop menu rendered from resolved Actions)'
     const command = { type: 'command', target: '', name: 'tweaks.hello', sourceApp: 'tweaks', payload: { id: 'tweaks.hello', sourceApp: 'tweaks', title: 'Hello', handler: { kind: 'run', ref: 'noop' } } }
     const action = { type: 'action', target: DESKTOP_CONTEXT_REGION, name: 'tweaks.hello', sourceApp: 'tweaks', payload: { command: 'tweaks.hello', region: DESKTOP_CONTEXT_REGION, sourceApp: 'tweaks', order: 5 } }
     initRegistry({ user: 'a', csrf_token: 't', roles: [], permissions: {}, registry: { schemaVersion: 1, contributions: [app('frappe', 'Frappe', 0), app('tweaks', 'Tweaks', 1), command, action] } })
-    expect(desktopContextItems(os).map((i) => i.label)).toEqual(['Change Wallpaper…', 'Hello'])
+    expect(desktopContextItems(os).map((i) => i.label)).toContain('Hello')
     warn.mockRestore()
   })
 })

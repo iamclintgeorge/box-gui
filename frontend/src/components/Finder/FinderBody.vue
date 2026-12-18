@@ -7,15 +7,17 @@
 // drag over empty space selects with a marquee, a double-click OPENS it, Enter opens the selected tiles and Escape clears the selection, a right-click opens a context menu (Open + Add to
 // Desktop/Dock), and a drag-out onto the wallpaper creates a Placement (drag.ts →
 // writePlacementOverride). Favorites' remove clears the user's OWN pin.
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { useOS } from '@/desktop'
 import { Marquee } from '@/desktop/marquee'
 import MarqueeBox from '@/components/MarqueeBox.vue'
 import { sectionsFor, filterSections, favoritePlacements, type Location, type FinderItem, type FinderSection } from './locations'
 import { startFinderDrag } from './drag'
 import { finderGroupMenuOptions, finderTileMenuOptions } from './tile-menu'
-import { selectFinderTile, setFinderSelection, clearFinderSelection, isFinderTileSelected, selectedFinderTiles } from './selection'
-import { finderQuery, clearFinderQuery } from './search'
+import { selectFinderTile, setFinderSelection, isFinderTileSelected, selectedFinderTiles } from './selection'
+import { finderQuery } from './search'
+import { onTileKeys } from './tile-keys'
+import { quickLook, recordOf } from '@/desktop/quick-look'
 import { placementView, placementKey, removeResolvedPlacement } from '@/placements'
 import OSContextMenu, { type ContextMenuOption } from '@/components/OSContextMenu.vue'
 import type { ResolvedPlacement } from '@/placements/types'
@@ -69,13 +71,6 @@ const favoritesEmpty = computed<string>(() => {
     : 'Nothing pinned yet. Drag an app or doctype onto the desktop to add it.'
 })
 
-// Switching Location drops any tile selection (like clicking away) and clears the search — the
-// highlighted tile is gone and each Location opens on a clean, unfiltered view.
-watch(() => props.location, () => {
-  clearFinderSelection()
-  clearFinderQuery()
-})
-
 // Open a tile (double-click): every tile opens through the one shared reference-open path (os.openRef)
 // the desktop and tile menu also use — a settings ref lands on the Settings window, the rest on a surface.
 function launch(item: FinderItem): void {
@@ -86,7 +81,10 @@ function launch(item: FinderItem): void {
 // every tile, Settings included (it's a real pinnable reference now).
 function menuFor(item: FinderItem): ContextMenuOption[] {
   const group = tileGroup(item)
-  return group.length > 1 ? finderGroupMenuOptions(group, os) : finderTileMenuOptions(item, os)
+  if (group.length > 1) return finderGroupMenuOptions(group, os)
+  const record = recordOf(item.ref)
+  const look = record ? [{ label: 'Quick Look', icon: 'lucide-eye', onClick: () => quickLook(record) }] : []
+  return [...look, ...finderTileMenuOptions(item, os)]
 }
 // A right-click outside the selection selects that tile first, as on the desktop.
 function onTileContextMenu(item: FinderItem): void {
@@ -123,19 +121,13 @@ function onBodyPointerDown(e: PointerEvent): void {
   marquee.begin(e)
 }
 
-// Keyboard (Finder-style): Enter opens the selected tiles, Escape drops the selection. It hears a
-// focused tile and, after a marquee, the body itself, and stops propagation so the desktop's global
-// Enter/F2 (rename) and Escape handlers in App.vue never double-fire while the Finder is in use.
+// The keyboard, on a focused tile or, after a marquee, on the body itself.
 function onBodyKey(e: KeyboardEvent): void {
-  if (e.key === 'Enter') {
-    if (!selectedTiles.value.length) return
-    e.preventDefault() // else the focused button also fires its own Enter-activation (a click)
-    e.stopPropagation()
-    selectedTiles.value.forEach(launch)
-  } else if (e.key === 'Escape') {
-    e.stopPropagation()
-    clearFinderSelection()
-  }
+  if (props.location === 'Favorites' || !body.value) return
+  onTileKeys(e, body.value, {
+    open: () => selectedTiles.value.forEach(launch),
+    look: () => { const record = selectedTiles.value.map((tile) => recordOf(tile.ref)).find(Boolean); if (record) quickLook(record) },
+  })
 }
 
 // Start a drag-out from a tile: hand its on-screen rect to the shared pointer loop, which on release
@@ -167,15 +159,16 @@ const keyOf = placementKey
          flat ones are one heading-less section. -->
     <div v-else-if="location !== 'Favorites'" class="flex flex-col gap-4">
       <div v-for="(section, si) in sections" :key="section.label || si" class="flex flex-col gap-1.5">
-        <div v-if="section.label" class="px-0.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-gray-5">
+        <div v-if="section.label" class="px-0.5 text-[11px] font-semibold tracking-[0.02em] text-ink-gray-5">
           {{ section.label }}
         </div>
         <div class="grid grid-cols-[repeat(auto-fill,minmax(96px,1fr))] gap-1">
           <OSContextMenu v-for="item in section.items" :key="item.key" :options="menuFor(item)">
             <button
               :data-finder-tile="item.key"
+              :aria-pressed="isFinderTileSelected(item.key)"
               :class="[
-                'flex cursor-grab flex-col items-center gap-[7px] rounded-6 border-none px-1 py-2.5 active:cursor-grabbing',
+                'flex cursor-grab flex-col items-center gap-[7px] rounded-6 border-none outline-none px-1 py-2.5 active:cursor-grabbing',
                 isFinderTileSelected(item.key) ? 'bg-surface-gray-3' : 'bg-transparent hover:bg-surface-gray-2',
               ]"
               @pointerdown="onTilePointerDown(item, $event)"

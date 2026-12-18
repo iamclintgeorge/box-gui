@@ -33,6 +33,7 @@ export const state = reactive<OsState>({
   overview: false,
   snapAssist: null,
   shortcutsOpen: false,
+  widgets: [],
   aboutOpen: false, // the About-this-workspace dialog (ADR-0039), else closed
 })
 
