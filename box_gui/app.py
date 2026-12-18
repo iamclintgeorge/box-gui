@@ -331,8 +331,6 @@ def _harbor_logo(app_id: str):
 def _sign_out(unlock: Unlock) -> None:
     for site, sid in unlock.site_sids.items():
         _quietly(lambda site=site, sid=sid: _service("sites").logout(site, sid), None)
-    if unlock.harbor_sid:
-        _quietly(lambda: _service("harbor").logout(unlock.harbor_sid), None)
     _quietly(lambda: _service("login").revoke(unlock.pilot_sid), None)
 
 

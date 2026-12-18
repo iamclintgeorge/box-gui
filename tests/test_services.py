@@ -92,14 +92,14 @@ def test_the_proxy_signs_requests_in_and_keeps_site_cookies_away():
     assert upstream.headers == [("Content-Type", "text/plain"), ("Set-Cookie", "user_id=Administrator")]
 
 
-def test_harbor_login_returns_its_session_or_none():
+def test_harbor_login_is_reused_for_a_while_and_a_refusal_is_none():
     ok = (200, headers("harbor_sid=h1; Path=/"), {"data": {"authenticated": True}})
-    with mock.patch("box_gui.harbor.request_json", return_value=ok):
-        assert Harbor("http://harbor").login("secret") == "h1"
-    with mock.patch(
-        "box_gui.harbor.request_json", return_value=(200, headers(), {"data": {"authenticated": False}})
-    ):
-        assert Harbor("http://harbor").login("wrong") is None
+    harbor = Harbor("http://harbor")
+    with mock.patch("box_gui.harbor.request_json", return_value=ok) as request:
+        assert (harbor.login("secret"), harbor.login("secret")) == ("h1", "h1")
+        assert request.call_count == 1
+    with mock.patch("box_gui.harbor.request_json", return_value=(429, headers(), {"errors": []})):
+        assert Harbor("http://harbor").login("secret") is None
 
 
 def test_harbor_web_apps_have_a_name_or_answer_on_their_port():

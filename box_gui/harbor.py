@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import http.client
+import time
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -10,21 +11,29 @@ from concurrent.futures import ThreadPoolExecutor
 from box_gui.http import cookie_from, request_json
 
 HARBOR_COOKIE = "harbor_sid"
+REUSE_SECONDS = 600
 
 
 class Harbor:
     def __init__(self, api_url: str):
         self.api_url = api_url.rstrip("/")
         self._answered: set[tuple] = set()
+        self._sid: str | None = None
+        self._signed_in_at = 0.0
 
     def login(self, password: str) -> str | None:
-        """Harbor's session cookie, or None when Harbor is not running or refuses the password."""
+        """Harbor's session cookie, or None when Harbor refuses the password. Harbor has Pilot check
+        it, and Pilot allows five checks a minute, so a recent session is used again: Box GUI only
+        asks after Pilot accepted the same password."""
+        if self._sid and time.monotonic() - self._signed_in_at < REUSE_SECONDS:
+            return self._sid
         status, headers, payload = request_json(
             "POST", f"{self.api_url}/api/v1/session", {"password": password}
         )
         if status >= 400 or not (payload.get("data") or {}).get("authenticated"):
             return None
-        return cookie_from(headers, HARBOR_COOKIE)
+        self._sid, self._signed_in_at = cookie_from(headers, HARBOR_COOKIE), time.monotonic()
+        return self._sid
 
     def web_apps(self, harbor_sid: str) -> list[dict]:
         """Running apps that serve a web page: the ones a window can show."""
@@ -63,11 +72,6 @@ class Harbor:
                 return response.headers.get("Content-Type", ""), response.read()
         except OSError:
             return None
-
-    def logout(self, harbor_sid: str) -> None:
-        request_json(
-            "DELETE", f"{self.api_url}/api/v1/session", {}, {"Cookie": f"{HARBOR_COOKIE}={harbor_sid}"}
-        )
 
 
 def answers_http(port: int) -> bool:
