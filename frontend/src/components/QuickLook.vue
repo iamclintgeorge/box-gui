@@ -7,7 +7,8 @@ import { closeQuickLook, fileKind, looked } from '@/desktop/quick-look'
 import { indicatorFor } from '@/indicators/indicator'
 import { dtIcon } from '@/registry'
 import StatusPill from './StatusPill.vue'
-import { previewRows, plain } from './quick-look-rows'
+import { plainText } from '@/data/plain-text'
+import { previewRows } from './quick-look-rows'
 
 const TEXT_LIMIT = 200_000
 const os = useOS()
@@ -21,7 +22,7 @@ const rows = computed(() => (doc.value?.data && meta.value ? previewRows(doc.val
 const status = computed(() => (doc.value?.data ? indicatorFor(doc.value.data, meta.value?.indicator) : null))
 const title = computed(() => {
   if (file.value) return file.value.file_name
-  return plain(doc.value?.data?.[meta.value?.title_field ?? '']) || record.value?.name || ''
+  return plainText(doc.value?.data?.[meta.value?.title_field ?? '']) || record.value?.name || ''
 })
 
 const kind = computed(() => (file.value ? fileKind(file.value.file_name) : 'other'))

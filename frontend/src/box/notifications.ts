@@ -3,6 +3,7 @@
 import { computed, reactive } from 'vue'
 import { call, callPost } from '@/data/api'
 import { notify } from '@/data/notify'
+import { plainText } from '@/data/plain-text'
 import { appForDoctype } from '@/registry'
 import { state } from '@/desktop/state'
 import { openApp, openRecordGlobal } from '@/desktop/windows'
@@ -35,8 +36,8 @@ export const unreadFor = (app: string): number => store.items.filter((item) => i
 
 export async function loadNotifications(): Promise<void> {
   const [pilot, site] = await Promise.all([
-    boxApi<PilotRow[]>('GET', '/notifications').then((rows) => rows.map(fromPilot), () => null),
-    call(`${SITE_LOGS}.get_notification_logs`, { limit: 30 }).then((data) => ((data?.notification_logs ?? []) as SiteRow[]).map(fromSite), () => null),
+    boxApi<PilotRow[]>('GET', '/notifications').then((rows) => rows.map(fromPilot)).catch(() => null),
+    call(`${SITE_LOGS}.get_notification_logs`, { limit: 30 }).then((data) => ((data?.notification_logs ?? []) as SiteRow[]).map(fromSite)).catch(() => null),
   ])
   // A source that didn't answer keeps what it last said.
   const kept = (source: string) => store.items.filter((item) => item.source === source)
@@ -90,10 +91,6 @@ function fromSite(row: SiteRow): BoxNotification {
     at: new Date(row.creation.replace(' ', 'T')), unread: !row.read, isProblem: false,
     app: record ? appForDoctype(record.doctype) : 'frappe', record,
   }
-}
-
-function plainText(html: string): string {
-  return new DOMParser().parseFromString(html ?? '', 'text/html').body.textContent?.trim() ?? ''
 }
 
 // "now", "5 min ago", "3 hr ago", "yesterday", then the date.

@@ -4,7 +4,7 @@
 // shortcuts route through the OS dispatcher (ADR-0037), Esc dismisses — and the
 // pointer (drag/resize + dock auto-hide) listeners. Theme is
 // owned by the OS's useTheme (it writes <html data-theme>); we just boot it.
-import { onMounted, onBeforeUnmount } from "vue";
+import { defineAsyncComponent, onMounted, onBeforeUnmount } from "vue";
 import { Dialogs, ToastProvider } from "frappe-ui";
 import { useTheme } from "@/appearance/theme";
 import { useOS } from "@/desktop";
@@ -27,10 +27,12 @@ import { Dock } from "./components/Dock";
 import { OSWindow, CloseConfirmDialog } from "./components/Window";
 import { CommandPalette } from "./components/CommandPalette";
 import { PrintDialog } from "./components/Form";
+import { emailWriterNeeded } from "./components/Form/email-writer";
 import FullscreenPrompt from "./components/FullscreenPrompt.vue";
 import AboutDialog from "./components/AboutDialog.vue";
 
 const os = useOS();
+const EmailWriter = defineAsyncComponent(() => import("./components/Form/EmailWriter.vue"));
 
 // Theme is owned by the OS's useTheme (light/dark/system): the first useTheme() call
 // restores the saved choice, writes <html data-theme>, and installs the
@@ -127,6 +129,7 @@ onBeforeUnmount(() => {
 		<FullscreenPrompt />
 		<PrintDialog />
 		<QuickLook />
+		<EmailWriter v-if="emailWriterNeeded" />
 		<IdleWarning />
 		<Dialogs />
 		<ToastProvider />

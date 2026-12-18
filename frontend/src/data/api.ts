@@ -75,6 +75,12 @@ export async function call(method: string, params: Record<string, unknown> = {})
   return (await parse(res)).message
 }
 
+// A method that answers beside `message` (Desk's `docinfo`).
+export async function callFor(key: string, method: string, params: Record<string, string>): Promise<any> {
+  const res = await fetch(`/api/method/${method}?${new URLSearchParams(params)}`, { headers: { Accept: 'application/json' } })
+  return (await parse(res) as Record<string, unknown>)[key]
+}
+
 // Whitelisted method call over POST (writes) — CSRF-signed like the REST writes. Used by the
 // placement write seam (ADR-0023) where the GET `call` won't do for a mutating method.
 let posts = 0
@@ -156,6 +162,12 @@ export async function bulkUpdate(
     ...(taskId ? { task_id: taskId } : {}),
   })
   return failed ?? null
+}
+
+// Delete several records with Desk's own method: up to ten at once, more in the background. Answers the
+// names it couldn't delete, or null when it runs in the background.
+export async function deleteDocs(doctype: string, names: string[]): Promise<string[] | null> {
+  return (await callPost('frappe.desk.reportview.delete_items', { doctype, items: JSON.stringify(names) })) ?? null
 }
 
 export async function createDoc(

@@ -5,17 +5,19 @@
 // and writes through Save (saveDoc) / Create (createDoc).
 // Display config (label, title/status fields, themes) comes from the curated `meta` prop;
 // the record and field schema are live. DoctypeView resolves this as the 'form' view.
-import { ref, computed, inject, shallowRef, watch } from "vue";
+import { ref, computed, inject, onBeforeUnmount, shallowRef, watch } from "vue";
 import { Button, Avatar, Dropdown, dialog, toast } from "frappe-ui";
 import { FormLayout } from "@framework/ui/FormLayout";
 import { useDoctypeLayout } from "./doctype-layout";
 import StatusPill from "@/components/StatusPill.vue";
 import { indicatorFor } from "@/indicators/indicator";
 import { useOS } from "@/desktop";
+import { plainText } from "@/data/plain-text";
 import { useWorkingState } from "@/desktop/use-working-state";
 import { WORKING_STATE_CONTEXT } from "@/desktop/use-working-state";
 import { copyOf, seedDraft, draftToStore, changedFields } from "./draft";
 import { printRecord } from "./print";
+import { registerSaver } from "@/desktop/form-save";
 import { TOOLBAR_SLOT, WINDOW_FOCUSED } from "@/components/window-chrome";
 // defineProps type comes from the concrete module (the @/types barrel's `export *` breaks
 // @vue/compiler-sfc's macro type resolver — see DoctypeView.vue).
@@ -94,7 +96,7 @@ const displayLayout = computed(() => {
 const formTitle = computed(() => {
 	if (isNew.value) return "New " + (props.meta?.label || doctype.value);
 	return (
-		record.value?.[fieldMeta.value.data?.title_field || ""] ||
+		plainText(record.value?.[fieldMeta.value.data?.title_field || ""]) ||
 		record.value?.name ||
 		props.recordName ||
 		""
@@ -182,6 +184,7 @@ const windowFocused = inject(WINDOW_FOCUSED, null);
 const saveVariant = computed(() => ((windowFocused?.value ?? true) ? "solid" : "subtle"));
 
 const windowId = inject(WORKING_STATE_CONTEXT, null)?.winId;
+if (windowId) onBeforeUnmount(registerSaver(windowId, save));
 function duplicate() {
 	if (!record.value || !windowId) return;
 	os.openNewWith(windowId, doctype.value!, copyOf(record.value, fieldMeta.value.data?.fields ?? []));

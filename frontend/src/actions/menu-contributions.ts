@@ -16,6 +16,7 @@ import {
 import type { Action, Command, Invocation } from './types'
 import type { OsStore } from '@/types'
 import type { Direction } from '@/desktop/tiling'
+import { saveFrontForm } from '@/desktop/form-save'
 
 // The System menu's Theme submenu label — one shared string so the Actions that nest under it and
 // the selected-overlay that checkmarks the live option can never drift apart (like POSITION_SUBMENU).
@@ -153,6 +154,7 @@ registerRunHandlers({
   'next-desktop': ({ os }) => os.goToSpace(os.state.space + 1),
   'previous-desktop': ({ os }) => os.goToSpace(os.state.space - 1),
   'move-to-next-desktop': ({ os }) => moveActiveToNextSpace(os),
+  'save-form': () => saveFrontForm(),
   'open-shortcuts': ({ os }) => { os.state.shortcutsOpen = true },
 })
 
@@ -176,6 +178,8 @@ export const MENUBAR_COMMANDS: Command[] = [
   // reached by the Spotlight button, never a dropdown item (ADR-0039). Its shortcut still fires
   // because a placement-less verb is globally eligible (shortcuts.ts).
   runAlways('frappe.palette.open', 'Command palette', 'open-palette', 'mod+k'),
+  // Keyboard-only as well: the form has its own Save button.
+  runAlways('frappe.form.save', 'Save the form', 'save-form', 'mod+s'),
   // system (the Frappe-logo menu): workspace + session verbs, plus whole-OS full screen — an
   // OS-wide toggle belongs in the OS menu, not the per-surface View menu (ADR-0039 rule 3). The
   // fullscreen pair is a live-state toggle (see suppressedToggleCommands).

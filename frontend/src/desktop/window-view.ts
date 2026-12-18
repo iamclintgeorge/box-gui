@@ -1,6 +1,7 @@
 // How a window is named and drawn as a small tile: in the app switcher, the overview and snap assist.
 import { useRegistry } from '@/registry'
 import { recordObj, fieldMetaFor } from '@/data/records'
+import { plainText } from '@/data/plain-text'
 import { isBuiltin, isFinderWindow, systemWindowTitle, windowRole } from '@/surface'
 import type { OsWindow } from '@/types'
 
@@ -26,5 +27,5 @@ function contentName(win: OsWindow): string {
   if (s.recordName === 'new') return `New ${s.doctype}`
   const record = recordObj(s.doctype, s.recordName)
   const title = fieldMetaFor(s.doctype).data?.title_field
-  return String((title && record?.[title]) || s.recordName).replace(/<[^>]+>/g, '')
+  return plainText((title && record?.[title]) || s.recordName)
 }

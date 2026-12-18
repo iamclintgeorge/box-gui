@@ -432,3 +432,21 @@ def test_icons_are_png_images_of_apps_on_the_desktop():
     assert client.post(SET_ICON, json={"app": "frappe", "image": svg}).status_code == 400
     assert client.post(SET_ICON, json={"app": "nope", "image": PNG}).status_code == 404
     assert client.post(SET_ICON, data={"app": "frappe"}).status_code == 415
+
+
+def test_list_views_are_saved_by_name_for_each_doctype():
+    client, _services = unlocked()
+
+    def save(name, layout, doctype="ToDo"):
+        body = {"doctype": doctype, "name": name, "layout": layout}
+        return client.post("/api/method/box_gui.save_view", json=body)
+
+    save("Mine", {"sort": [1]})
+    save("Urgent", {"sort": []})
+    save("Mine", {"sort": [2]})
+    assert save("  ", {}).status_code == 400
+    views = client.get("/api/method/box_gui.get_views?doctype=ToDo").get_json()["message"]
+    assert views == [{"name": "Mine", "layout": {"sort": [2]}}, {"name": "Urgent", "layout": {"sort": []}}]
+    assert client.get("/api/method/box_gui.get_views?doctype=User").get_json()["message"] == []
+    left = client.post("/api/method/box_gui.delete_view", json={"doctype": "ToDo", "name": "Mine"})
+    assert [view["name"] for view in left.get_json()["message"]] == ["Urgent"]

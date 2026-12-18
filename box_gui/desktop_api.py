@@ -231,6 +231,33 @@ def forget_recent():
     return jsonify({"message": {"saved": True}})
 
 
+# ---- saved list views ------------------------------------------------------------------------
+
+
+@desktop_api.get(f"{METHODS}get_views")
+def get_views():
+    state = service("state")
+    return jsonify({"message": state.views(state.default_site, request.args.get("doctype", ""))})
+
+
+@desktop_api.post(f"{METHODS}save_view")
+def save_view():
+    body, state = request.get_json(), service("state")
+    name, doctype = str(body.get("name") or "").strip()[:80], str(body.get("doctype") or "")
+    if not name or not doctype:
+        raise BoxGUIError("ValidationError", "Give the view a name.", 400)
+    state.save_view(state.default_site, doctype, name, _json_object(body.get("layout")))
+    return jsonify({"message": state.views(state.default_site, doctype)})
+
+
+@desktop_api.post(f"{METHODS}delete_view")
+def delete_view():
+    body, state = request.get_json(), service("state")
+    doctype = str(body.get("doctype") or "")
+    state.delete_view(state.default_site, doctype, str(body.get("name") or ""))
+    return jsonify({"message": state.views(state.default_site, doctype)})
+
+
 @desktop_api.post(f"{METHODS}set_wallpaper")
 def set_wallpaper():
     state, name = service("state"), request.get_json().get("name")

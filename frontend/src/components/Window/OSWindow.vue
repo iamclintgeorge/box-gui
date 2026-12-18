@@ -22,6 +22,7 @@ import EmptyAppPane from "./EmptyAppPane.vue";
 import AspectRail from "./AspectRail.vue";
 import AspectPane from "./AspectPane.vue";
 import { shownRect } from "@/desktop/overview";
+import { windowView } from "@/desktop/window-view";
 import { windowRole, sidebarKind, DEFAULT_ASPECT, aspectById } from "@/surface";
 // OsWindow feeds defineProps, so these come from concrete modules, not the @/types barrel
 // (its `export *` breaks @vue/compiler-sfc's macro resolver — see DoctypeView.vue).
@@ -147,7 +148,7 @@ const sidebar = computed(() => sidebarKind(surf.value));
 // restored on reload and stepped by browser back/forward. Absent = the default ('details').
 const aspect = computed(() => (surf.value.kind === "builtin" && surf.value.aspect) || DEFAULT_ASPECT);
 const activeAspect = computed(() => aspectById(aspect.value));
-// A non-Details Aspect of a form swaps the main pane to its (placeholder) pane; Details and
+// A non-Details Aspect of a form swaps the main pane to its own pane; Details and
 // every non-form surface keep the generic DoctypeView / dashboard body.
 const showAspectPane = computed(() => sidebar.value === "aspect" && aspect.value !== DEFAULT_ASPECT);
 
@@ -181,6 +182,8 @@ const viewProps = computed<ViewProps>(() => {
 	<div
 		v-show="os.isShown(win.id)"
 		:data-win-id="win.id"
+		role="group"
+		:aria-label="windowView(win).detail"
 		class="absolute"
 		:class="{ 'os-window-glide': !os.gesture.active }"
 		:style="styleWin"
@@ -224,7 +227,7 @@ const viewProps = computed<ViewProps>(() => {
 					<div class="flex min-w-0 flex-1 flex-col">
 						<AppDashboard v-if="mode === 'dashboard'" :win="win" />
 						<EmptyAppPane v-else-if="mode === 'empty'" :app-name="app.name" />
-						<AspectPane v-else-if="showAspectPane && activeAspect" :aspect="activeAspect" />
+						<AspectPane v-else-if="showAspectPane && activeAspect" :aspect="activeAspect" :doctype="s.doctype!" :name="s.recordName!" />
 						<DoctypeView v-else v-bind="viewProps" />
 					</div>
 				</div>

@@ -9,6 +9,7 @@
 import { computed, watch } from "vue";
 import { Button, Avatar } from "frappe-ui";
 import { useOS } from "@/desktop";
+import { plainText } from "@/data/plain-text";
 import { greeting as greetingFor } from "@/config/apps";
 import StatusPill from "@/components/StatusPill.vue";
 import { indicatorFor } from "@/indicators/indicator";
@@ -57,7 +58,7 @@ const recents = computed(() => {
 	const live = os.fieldMetaFor(rd).data;
 	const titleField = live?.title_field || "name";
 	return (os.listFor(rd).data || []).slice(0, 6).map((r) => ({
-		title: r[titleField] || r.name,
+		title: plainText(r[titleField]) || r.name,
 		sub: rd + " · " + r.name,
 		icon: rm.icon,
 		indicator: indicatorFor(r, live?.indicator),

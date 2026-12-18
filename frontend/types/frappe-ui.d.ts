@@ -41,6 +41,8 @@ export const Password: any
 export const FileUploader: any
 export const LoadingIndicator: any
 export const toast: any
+export const setConfig: any
+export const frappeRequest: any
 export const ToastProvider: any
 export const ThemeSwitcher: any
 export const useTheme: any

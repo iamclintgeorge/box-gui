@@ -69,7 +69,7 @@ async function markDone(name: string) {
 
     <div v-for="grp in groups" :key="grp.key" class="mb-6">
       <div class="mb-2 flex items-center gap-2">
-        <span class="text-[11px] font-semibold uppercase tracking-wide text-ink-gray-5">{{ grp.label }}</span>
+        <span class="text-[11px] font-semibold text-ink-gray-5">{{ grp.label }}</span>
         <span class="text-[11px] tabular-nums text-ink-gray-4">{{ grp.items.length }}</span>
       </div>
       <div class="overflow-hidden rounded-[11px] border border-outline-gray-2 bg-surface-base">

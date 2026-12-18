@@ -10,7 +10,8 @@ import { fileKind, recordOf } from '../src/desktop/quick-look'
 import { initPlacements, removeResolvedPlacement, usePlacements, writePlacementOverride } from '../src/placements'
 import { cleanUpDesktop } from '../src/placements/arrange'
 import { canUndo, redoPlacement, undoPlacement } from '../src/placements/undo'
-import { previewRows, plain } from '../src/components/quick-look-rows'
+import { previewRows } from '../src/components/quick-look-rows'
+import { plainText } from '../src/data/plain-text'
 import { inOrder, stepsOf } from '../src/components/Finder/files'
 
 const pin = (app, column, row, over = {}) => ({ region: 'desktop', ref: { app }, position: { column, row }, inherited: true, ...over })
@@ -107,7 +108,8 @@ describe('quick look', () => {
       .map(([fieldname, label, fieldtype]) => ({ fieldname, label, fieldtype }))
     const doc = { title: 'T', note: '<p>One</p><p>Two</p>', done: 1, off: 0, pw: '***', rows: [1, 2] }
     expect(previewRows(doc, fields, 'title')).toEqual([{ label: 'Note', value: 'One\nTwo' }, { label: 'Done', value: 'Yes' }, { label: 'Rows', value: '2 rows' }])
-    expect(plain('a < b')).toBe('a < b')
+    expect(plainText('a < b')).toBe('a < b')
+    expect(plainText('<p>One</p><p>Two &amp; three</p>')).toBe('One Two & three')
   })
   it('knows records from apps, and never runs an uploaded page', () => {
     expect(recordOf({ doctype: 'ToDo', view: 'form', name: 'x' })).toEqual({ doctype: 'ToDo', name: 'x' })

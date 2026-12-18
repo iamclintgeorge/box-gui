@@ -6,7 +6,7 @@
 // the curated getMeta — the records here carry no display knowledge.
 
 import { reactive } from 'vue'
-import { getList, getDoc, getDoctypeMeta, saveDoc as apiSaveDoc, createDoc as apiCreateDoc, deleteDoc as apiDeleteDoc, bulkUpdate as apiBulkUpdate, cardValue, numberCardValue } from '@/data/api'
+import { getList, getDoc, getDoctypeMeta, saveDoc as apiSaveDoc, createDoc as apiCreateDoc, deleteDoc as apiDeleteDoc, deleteDocs as apiDeleteDocs, bulkUpdate as apiBulkUpdate, cardValue, numberCardValue } from '@/data/api'
 import { watchTask, type TaskWatch } from '@/data/realtime'
 import { notify } from '@/data/notify'
 import { registerScopedContributions } from '@/registry'
@@ -79,7 +79,12 @@ export async function loadMore(doctype: string, options: GetListOptions = {}): P
 // replaced by one unfiltered read. Nothing open → nothing to refresh (the next view fetches fresh).
 async function refreshLists(doctype: string): Promise<void> {
   const open = Object.values(lists).filter((state) => state.doctype === doctype)
-  await Promise.all(open.map((state) => loadList(doctype, { ...state.options, start: 0 })))
+  // The counts beside them change with the same writes.
+  const counted = Object.keys(counts).map((key) => JSON.parse(key) as [string, ListFilters | null, string | null]).filter(([name]) => name === doctype)
+  await Promise.all([
+    ...open.map((state) => loadList(doctype, { ...state.options, start: 0 })),
+    ...counted.map(([, filters, fieldname]) => loadCount(doctype, filters ?? undefined, fieldname ?? undefined)),
+  ])
 }
 
 // ---- single-doc cache --------------------------------------------------------
@@ -191,6 +196,21 @@ export async function deleteDoc(doctype: string, name: string): Promise<void> {
   delete docs[docKey(doctype, name)]
   await refreshLists(doctype)
 }
+
+// The names that are gone, so their windows can be too. Those deleted in the background are gone soon.
+export async function deleteDocs(doctype: string, names: string[]): Promise<string[]> {
+  const failed = await apiDeleteDocs(doctype, names)
+  if (failed === null) {
+    notify(`Deleting ${recordCount(names.length, doctype)} in the background…`)
+    setTimeout(() => void refreshLists(doctype), BACKGROUND_DELETE_MS)
+    return names
+  }
+  await refreshLists(doctype)
+  const gone = names.length - failed.length
+  notify(failed.length ? `Deleted ${recordCount(gone, doctype)}; ${failed.length} could not be deleted.` : `Deleted ${recordCount(gone, doctype)}.`)
+  return names.filter((name) => !failed.includes(name))
+}
+const BACKGROUND_DELETE_MS = 5_000
 
 // Bulk-update a field across many docnames — the write-then-refresh seam a bulk run Handler drives
 // (ADR-0032), mirroring saveDoc/createDoc, but split on how the backend applies the write. A small

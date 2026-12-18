@@ -197,7 +197,7 @@ const keyOf = placementKey
           <span :class="view(p).icon" class="size-[14px]"></span>
         </span>
         <span class="min-w-0 flex-1 truncate text-[12.5px] text-ink-gray-8">{{ view(p).label }}</span>
-        <span class="flex-shrink-0 rounded-5 bg-surface-gray-3 px-1.5 py-0.5 text-[10.5px] uppercase text-ink-gray-5">{{ p.region }}</span>
+        <span class="flex-shrink-0 rounded-5 bg-surface-gray-3 px-1.5 py-0.5 text-2xs capitalize text-ink-gray-5">{{ p.region }}</span>
         <button class="flex-shrink-0 cursor-pointer rounded-5 border-none bg-transparent p-1 text-ink-gray-5 opacity-0 hover:!bg-surface-gray-4 hover:text-ink-gray-8 group-hover:opacity-100"
           title="Remove from your view" @click="removeFavorite(p)">
           <span class="lucide-x size-[14px]"></span>

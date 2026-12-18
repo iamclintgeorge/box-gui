@@ -4,6 +4,7 @@ import type { LocationQuery, RouteLocationNormalized, RouteParamsGeneric } from 
 // project's content globs — without it only frappe-ui's prebuilt utilities exist and
 // app-specific classes silently no-op.
 import './index.css'
+import { frappeRequest, setConfig } from 'frappe-ui'
 import App from './App.vue'
 import LockScreen from './box/LockScreen.vue'
 import { keepDesktopUpToDate } from './box/live-desktop'
@@ -150,6 +151,10 @@ function restoreFromHistory(to: RouteLocationNormalized) {
 }
 
 async function boot() {
+  // Frappe's shared components (the activity timeline, email) load through frappe-ui's resources, which
+  // ask for a method by its bare name until they are told it is Frappe's API.
+  setConfig('resourceFetcher', frappeRequest)
+
   // If the unlock ever ends (expiry, a restart of Box GUI), the data layer flags it on the failing
   // response. Wired first, so it covers the boot request too.
   setOnSessionExpired(redirectToLogin)

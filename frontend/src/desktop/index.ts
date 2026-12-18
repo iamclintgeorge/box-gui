@@ -37,7 +37,7 @@ import { publishFocus, focusedKind } from './focus-kind'
 import { hydrate, startAutosave } from './persistence'
 import {
   recordObj, listFor, docFor, countFor, numberCardFor, fieldMetaFor,
-  loadList, loadMore, loadDoc, loadCount, loadNumberCard, loadFieldMeta, saveDoc, createDoc, deleteDoc, bulkUpdate, refreshRecords,
+  loadList, loadMore, loadDoc, loadCount, loadNumberCard, loadFieldMeta, saveDoc, createDoc, deleteDoc, deleteDocs, bulkUpdate, refreshRecords,
 } from '@/data/records'
 import { ensureDoctype } from '@/data/doctype-resolver'
 
@@ -59,7 +59,7 @@ export function useOS() {
     initials, pill, getMeta, appForDoctype, knownApplet, workspaceForSlug, workspaceForDoctype, orderedWorkspaces, defaultWorkspace, workspaceGroups, workspaceDoctypes, appDoctypes, defaultWorkspaceDoctypes, workspaceCards, ensureDoctype, wallpaperDefs, presenceFor,
     // live records store
     recordObj, listFor, docFor, countFor, numberCardFor, fieldMetaFor,
-    loadList, loadMore, loadDoc, loadCount, loadNumberCard, loadFieldMeta, saveDoc, createDoc, deleteDoc, bulkUpdate, refreshRecords,
+    loadList, loadMore, loadDoc, loadCount, loadNumberCard, loadFieldMeta, saveDoc, createDoc, deleteDoc, deleteDocs, bulkUpdate, refreshRecords,
     // window lifecycle + navigation
     openApp, newAppWindow, openListGlobal, openRecordGlobal, openWorkspace, openApplet, openSurface, openRef, openList, openRecordInline, openRecordNewWindow, openNew, openNewWith, forgetRecord, openAspect, openRow, goHome,
     winBack, winFwd, restoreWin, hydrate, startAutosave,
