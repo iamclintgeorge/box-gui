@@ -5,6 +5,7 @@
 import { computed } from 'vue'
 import { appForDoctype, soleWorkspace, workspaceForDoctype } from '@/registry'
 import { recordRecent } from '@/recents'
+import { openedNatively } from '@/box/native-apps'
 import { useWallpapers, wallpaperSelection, setSelection } from '@/wallpapers'
 import { bumpZ, geoMap, setGeo } from './geometry'
 import { state } from './state'
@@ -157,6 +158,7 @@ function applyOpenSize(id: string, isExtra: boolean): void {
 //    #n scheme's wart); else mint the canonical. Canonical-first keeps `/os/<app>` stable:
 //    an instance only owns the URL via its own `?instance=n`, never the bare path.
 function ensureApp(appId: string, surface: Surface | null, instance?: number | null, workspace?: string) {
+  if (openedNatively(appId)) return
   // Canonicalise the workspace once, up front (surfaceWorkspace): a doctype-bound surface with no
   // explicit workspace resolves to its workbench identity, so all the openers below key on the same id.
   workspace = surfaceWorkspace(surface, workspace)

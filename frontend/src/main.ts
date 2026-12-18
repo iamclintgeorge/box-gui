@@ -7,6 +7,7 @@ import './index.css'
 import App from './App.vue'
 import LockScreen from './box/LockScreen.vue'
 import { keepDesktopUpToDate } from './box/live-desktop'
+import { watchNativeApps } from './box/native-apps'
 import { reloadPage } from './box/reload'
 import { isUnlocked } from './box/session'
 import { useOS } from '@/desktop'
@@ -211,6 +212,7 @@ async function boot() {
 
   app.mount('#app')
   if (booted) keepDesktopUpToDate(booted)
+  if (booted) watchNativeApps()
 }
 
 const BOOT_RETRY_MS = 5_000

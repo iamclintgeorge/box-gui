@@ -23,6 +23,7 @@ It is only for the person at the box. Everyone else keeps using `frappe.local`, 
 - **Your site's apps on the desktop**: the default site's apps appear in the dock and on the desktop, with nothing installed on the site
 - **Native windows**: sidebars, lists and forms open as desktop windows. Apps with their own frontend, such as Gameplan, open in a framed window
 - **Harbor's apps**: self-hosted apps running in Harbor appear beside your Frappe apps
+- **Native apps**: Firefox opens as a real window above the desktop, drawn by the box itself
 - **One unlock**: the Pilot admin password unlocks the desktop and signs you in to Pilot and Harbor
 - **Always up to date**: apps you install or remove join or leave the open desktop without a reload
 - **Make it yours**: wallpapers, app icons (right-click ▸ Set App Icon), icon positions and recent items are saved on the box
@@ -80,7 +81,7 @@ Box GUI reads its settings from environment variables:
 ## How It Works
 
 ```text
-cage (kiosk browser) ─▶ http://box.localhost ─▶ box-gui (Flask, 127.0.0.1:9001)
+labwc (kiosk browser) ─▶ http://box.localhost ─▶ box-gui (Flask, 127.0.0.1:9001)
                                                   ├─ /os         the desktop
                                                   ├─ /box-api    lock screen, settings, opening Pilot and Harbor
                                                   └─ the rest    the default site, signed in

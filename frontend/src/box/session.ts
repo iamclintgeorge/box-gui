@@ -61,3 +61,14 @@ export const getChanges = (version: string): Promise<{ csrf_token: string; boot:
 
 // Box GUI, Pilot and Harbor; null for one that doesn't answer.
 export const getVersions = (): Promise<{ name: string; version: string | null }[]> => boxApi('GET', '/versions')
+
+export interface NativeApp {
+  name: string
+  title: string
+  running: boolean
+}
+
+// Programs that open above the desktop, as windows of their own.
+export const getNativeApps = (): Promise<NativeApp[]> => boxApi('GET', '/native-apps')
+export const openNativeApp = (name: string): Promise<unknown> => boxApi('POST', `/native-apps/${name}/open`, {})
+export const hideNativeApps = (): Promise<unknown> => boxApi('POST', '/native-apps/hide', {})

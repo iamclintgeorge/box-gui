@@ -23,6 +23,7 @@ from box_gui.context import (
 )
 from box_gui.desk_cache import Desk
 from box_gui.errors import BoxGUIError
+from box_gui.native_apps import native_apps
 from box_gui.site_desk.api import SiteApi
 from box_gui.site_desk.desk import SiteDesk, doctype_contributions, load_site_desk
 from box_gui.site_desk.doctype_meta import doctype_meta, load_meta
@@ -126,7 +127,9 @@ def _site_api(site: str, unlock: Unlock) -> SiteApi:
 def _harbor_apps(unlock: Unlock) -> list[dict]:
     if not unlock.harbor_sid:
         return []
-    return harbor_apps(quietly(lambda: service("harbor").web_apps(unlock.harbor_sid), []))
+    harbor, sid = service("harbor"), unlock.harbor_sid
+    on_screen = native_apps(quietly(lambda: harbor.desktop_apps(sid), []))
+    return on_screen + harbor_apps(quietly(lambda: harbor.web_apps(sid), []))
 
 
 @desktop_api.get(f"{HARBOR_LOGO_PATH}<app_id>")

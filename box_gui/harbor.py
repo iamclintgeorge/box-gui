@@ -9,6 +9,7 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
+from box_gui.errors import BoxGUIError
 from box_gui.http import cookie_from, request_json
 
 log = logging.getLogger(__name__)
@@ -85,9 +86,43 @@ class Harbor:
             self._answered.add(key)
         return key in self._answered
 
+    def desktop_apps(self, harbor_sid: str) -> list[dict]:
+        """Programs Harbor can open on the box's own screen. An older Harbor has none."""
+        status, _headers, payload = self._call("GET", "/desktop/apps", harbor_sid)
+        return payload.get("data") or [] if status == 200 else []
+
+    def open_desktop_app(self, harbor_sid: str, name: str) -> dict:
+        path = f"/desktop/apps/{urllib.parse.quote(name, safe='')}/open"
+        status, _headers, payload = self._call("POST", path, harbor_sid, {})
+        if status >= 400:
+            message = next((error.get("message") for error in payload.get("errors") or []), None)
+            raise BoxGUIError("open_failed", message or "Harbor couldn't open this app.", status)
+        return payload["data"]
+
+    def hide_desktop_apps(self, harbor_sid: str) -> list[dict]:
+        return self._call("POST", "/desktop/hide", harbor_sid, {})[2].get("data") or []
+
+    def close_desktop_apps(self) -> None:
+        """Needs no session: the screen also locks because the session ended."""
+        self._call("POST", "/desktop/close", None, {})
+
+    def desktop_logo(self, harbor_sid: str, name: str) -> bytes | None:
+        logo = self._image(harbor_sid, f"/desktop/apps/{urllib.parse.quote(name, safe='')}/logo")
+        return logo[1] if logo else None
+
     def logo(self, harbor_sid: str, app_id: str) -> tuple[str, bytes] | None:
         """An app store app's logo, as (content type, image)."""
-        url = f"{self.api_url}/api/v1/catalog/apps/{urllib.parse.quote(app_id, safe='')}/logo"
+        return self._image(harbor_sid, f"/catalog/apps/{urllib.parse.quote(app_id, safe='')}/logo")
+
+    def _call(self, method: str, path: str, harbor_sid: str | None, body: dict | None = None) -> tuple:
+        headers = {"Cookie": f"{HARBOR_COOKIE}={harbor_sid}"} if harbor_sid else {}
+        status, response_headers, payload = request_json(
+            method, f"{self.api_url}/api/v1{path}", body, headers=headers
+        )
+        return status, response_headers, payload if isinstance(payload, dict) else {}
+
+    def _image(self, harbor_sid: str, path: str) -> tuple[str, bytes] | None:
+        url = f"{self.api_url}/api/v1{path}"
         request = urllib.request.Request(url, headers={"Cookie": f"{HARBOR_COOKIE}={harbor_sid}"})
         try:
             with urllib.request.urlopen(request, timeout=5) as response:

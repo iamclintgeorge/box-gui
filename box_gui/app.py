@@ -34,6 +34,7 @@ from box_gui.desk_cache import DeskCache
 from box_gui.desktop_api import METHODS, desktop_api, warm_up
 from box_gui.errors import BoxGUIError
 from box_gui.harbor import HARBOR_COOKIE, Harbor
+from box_gui.native_apps import close_native_apps, native_api
 from box_gui.pilot import PilotAdmin
 from box_gui.proxy import SiteProxy
 from box_gui.settings import Settings
@@ -92,6 +93,7 @@ def create_app(config: Settings | None = None, services: dict | None = None) -> 
     app.add_url_rule("/os/", "desktop_home", _desktop)
     app.add_url_rule("/os/<path:path>", "desktop_path", _desktop)
     app.register_blueprint(desktop_api)
+    app.register_blueprint(native_api)
     app.add_url_rule("/<path:path>", "site", _site, methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
     return app
 
@@ -113,7 +115,10 @@ def _guard() -> None:
 
 
 def _get_session():
-    return ok({"unlocked": current_unlock() is not None})
+    is_unlocked = current_unlock() is not None
+    if not is_unlocked:
+        close_native_apps()
+    return ok({"unlocked": is_unlocked})
 
 
 def _create_session():
@@ -142,6 +147,7 @@ def _delete_session():
     unlock = end_unlock()
     if unlock:
         _sign_out(unlock)
+    close_native_apps()
     response, status = ok({"unlocked": False})
     for cookie in (SESSION_COOKIE, *SITE_COOKIES):
         response.delete_cookie(cookie)

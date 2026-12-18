@@ -11,6 +11,7 @@ import { windowRole, systemWindowTitle, isBuiltin, isAppRef, isFinderWindow, pla
 import { usePlacements, placementView, writePlacementOverride, removeResolvedPlacement } from '@/placements'
 import { tileMenuOptions } from '@/placements/tile-menu'
 import { dockContextOptions } from '@/actions'
+import { isNativeRunning } from '@/box/native-apps'
 import OSContextMenu from '../OSContextMenu.vue'
 import AppIconTile from '../AppIconTile.vue'
 import { DOCK_ICON } from '@/desktop/grid'
@@ -362,7 +363,7 @@ const ctxOptions = computed(() => dockContextOptions(os))
             <button class="relative inline-flex h-[40px] w-[40px] cursor-pointer items-center justify-center rounded-[9px] border-none bg-transparent p-0 [transition:transform_.15s]" @pointerdown="onPinPointerDown(slot.tile!, $event)" @contextmenu.stop>
               <AppIconTile :logo="slot.tile!.logo" :icon="slot.tile!.icon" :label="slot.tile!.name" :size="DOCK_ICON" radius="rounded-[9px]" glyph="size-[19px]" :shadow="iconShadow" />
               <!-- running indicator: a second dot hints at multiple windows -->
-              <span v-if="slot.tile!.windows.length" class="absolute flex items-center gap-[3px]" :class="dotsPlace">
+              <span v-if="slot.tile!.windows.length || isNativeRunning(slot.tile!.appId || '')" class="absolute flex items-center gap-[3px]" :class="dotsPlace">
                 <span class="h-1 w-1 rounded-full" :class="dotClass"></span>
                 <span v-if="slot.tile!.windows.length>1" class="h-1 w-1 rounded-full" :class="dotClass"></span>
               </span>
