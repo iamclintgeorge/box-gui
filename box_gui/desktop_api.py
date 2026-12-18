@@ -126,7 +126,7 @@ def _site_api(site: str, unlock: Unlock) -> SiteApi:
 def _harbor_apps(unlock: Unlock) -> list[dict]:
     if not unlock.harbor_sid:
         return []
-    return harbor_apps(settings(), quietly(lambda: service("harbor").web_apps(unlock.harbor_sid), []))
+    return harbor_apps(quietly(lambda: service("harbor").web_apps(unlock.harbor_sid), []))
 
 
 @desktop_api.get(f"{HARBOR_LOGO_PATH}<app_id>")
