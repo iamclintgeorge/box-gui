@@ -8,11 +8,12 @@ import type { PlacementPosition, ResolvedPlacement } from '@/types'
 // The cell box and the desktop inset. Icons anchor to the desktop's TOP-RIGHT (matching today's
 // hardcoded column): column 0 is the rightmost column, growing leftward; row 0 is the topmost,
 // growing downward. Edge-anchoring is what keeps a cell meaningful across screen sizes.
-export const CELL_W = 104
-export const CELL_H = 114
-// macOS's icon sizes: 64px on the desktop, 56px in the dock.
-export const DESKTOP_ICON = 64
-export const DOCK_ICON = 56
+export const CELL_W = 100
+export const CELL_H = 98
+// macOS's default icons are 64px on the desktop and 48px in the dock, but the artwork fills only 80%
+// of that (824 of 1024 in Apple's icon grid). These are the sizes of the visible tile.
+export const DESKTOP_ICON = 52
+export const DOCK_ICON = 40
 const INSET_RIGHT = 18
 const INSET_TOP = 46
 

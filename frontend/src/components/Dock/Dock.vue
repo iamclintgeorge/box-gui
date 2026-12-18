@@ -46,9 +46,9 @@ const dotsPlace = computed(() => ({
 }[pos.value]))
 // Window-chooser popover opens away from the dock's edge: above a bottom icon, beside a vertical one.
 const popoverPlace = computed(() => ({
-  left: 'left-[68px] top-1/2 -translate-y-1/2',
-  right: 'right-[68px] top-1/2 -translate-y-1/2',
-  bottom: 'bottom-[68px] left-1/2 -translate-x-1/2',
+  left: 'left-[52px] top-1/2 -translate-y-1/2',
+  right: 'right-[52px] top-1/2 -translate-y-1/2',
+  bottom: 'bottom-[52px] left-1/2 -translate-x-1/2',
 }[pos.value]))
 const dividerShape = computed(() => (vertical.value ? 'h-px w-[38px] my-0.5' : 'w-px h-[38px] mx-0.5'))
 
@@ -348,7 +348,7 @@ const ctxOptions = computed(() => dockContextOptions(os))
            drag → no snap-back); the row parts at a gap slot to preview where a drop will land. -->
       <template v-for="slot in rowSlots" :key="slot.gap ? 'dock-gap' : slot.tile!.key">
         <!-- the parting gap: an empty tile-sized spacer the incoming/reordered tile will fill -->
-        <div v-if="slot.gap" class="h-[56px] w-[56px] flex-shrink-0 [transition:width_.18s,height_.18s]"></div>
+        <div v-if="slot.gap" class="h-[40px] w-[40px] flex-shrink-0 [transition:width_.18s,height_.18s]"></div>
         <!-- Tooltip wraps the whole tile (no extra DOM — reka providers render none), so the drag
              measurements read the same `data-dock-key` div. Suppressed mid-drag so no bubble follows
              a floating ghost. -->
@@ -359,8 +359,8 @@ const ctxOptions = computed(() => dockContextOptions(os))
           <!-- Right-click a pinned tile → Remove from Dock. `.stop` keeps it from bubbling to the
                tray's own right-click (dock settings), so the tile menu wins over its own icon. -->
           <OSContextMenu :options="tileMenuOptions(slot.tile!.pin!)" @update:open="os.state.dockContextOpen = $event">
-            <button class="relative inline-flex h-[56px] w-[56px] cursor-pointer items-center justify-center rounded-[13px] border-none bg-transparent p-0 [transition:transform_.15s]" @pointerdown="onPinPointerDown(slot.tile!, $event)" @contextmenu.stop>
-              <AppIconTile :logo="slot.tile!.logo" :icon="slot.tile!.icon" :label="slot.tile!.name" :size="DOCK_ICON" radius="rounded-[13px]" glyph="size-[26px]" :shadow="iconShadow" />
+            <button class="relative inline-flex h-[40px] w-[40px] cursor-pointer items-center justify-center rounded-[9px] border-none bg-transparent p-0 [transition:transform_.15s]" @pointerdown="onPinPointerDown(slot.tile!, $event)" @contextmenu.stop>
+              <AppIconTile :logo="slot.tile!.logo" :icon="slot.tile!.icon" :label="slot.tile!.name" :size="DOCK_ICON" radius="rounded-[9px]" glyph="size-[19px]" :shadow="iconShadow" />
               <!-- running indicator: a second dot hints at multiple windows -->
               <span v-if="slot.tile!.windows.length" class="absolute flex items-center gap-[3px]" :class="dotsPlace">
                 <span class="h-1 w-1 rounded-full" :class="dotClass"></span>
@@ -391,8 +391,8 @@ const ctxOptions = computed(() => dockContextOptions(os))
       <!-- transient running-but-unpinned apps: gone when their last window closes -->
       <Tooltip v-for="d in transientItems" :key="d.key" :text="d.name" :placement="tipSide">
       <div class="relative flex items-end [transition:transform_.15s]" :class="hoverLift">
-        <button class="relative inline-flex h-[56px] w-[56px] cursor-pointer items-center justify-center rounded-[13px] border-none bg-transparent p-0" @click="onIconClick(d)">
-          <AppIconTile :logo="d.logo" :label="d.name" :size="DOCK_ICON" radius="rounded-[13px]" :shadow="iconShadow" />
+        <button class="relative inline-flex h-[40px] w-[40px] cursor-pointer items-center justify-center rounded-[9px] border-none bg-transparent p-0" @click="onIconClick(d)">
+          <AppIconTile :logo="d.logo" :label="d.name" :size="DOCK_ICON" radius="rounded-[9px]" :shadow="iconShadow" />
           <span v-if="d.windows.length" class="absolute flex items-center gap-[3px]" :class="dotsPlace">
             <span class="h-1 w-1 rounded-full" :class="dotClass"></span>
             <span v-if="d.windows.length>1" class="h-1 w-1 rounded-full" :class="dotClass"></span>
@@ -415,8 +415,8 @@ const ctxOptions = computed(() => dockContextOptions(os))
 
       <div class="self-center" :class="[dividerShape, dividerClass]"></div>
       <Tooltip text="Finder" :placement="tipSide">
-      <button class="relative inline-flex h-[56px] w-[56px] cursor-pointer items-center justify-center rounded-[13px] border-none shadow-[var(--shadow-sm)] [transition:transform_.15s]" :class="[finderButtonClass, hoverLift]" @click="os.openFinder()">
-        <span class="lucide-layout-grid size-[24px]"></span>
+      <button class="relative inline-flex h-[40px] w-[40px] cursor-pointer items-center justify-center rounded-[9px] border-none shadow-[var(--shadow-sm)] [transition:transform_.15s]" :class="[finderButtonClass, hoverLift]" @click="os.openFinder()">
+        <span class="lucide-layout-grid size-[18px]"></span>
         <!-- the Finder's own running dot (it borrows no app tile's) -->
         <span v-if="finderWindow" class="absolute flex items-center" :class="dotsPlace">
           <span class="h-1 w-1 rounded-full" :class="dotClass"></span>

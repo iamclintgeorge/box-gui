@@ -317,7 +317,7 @@ onBeforeUnmount(() => {
 				@pointerdown="onIconPointerDown(di, $event)"
 				@dblclick="onIconDblClick(di)"
 			>
-				<AppIconTile :size="DESKTOP_ICON" radius="rounded-[14px]" glyph="size-[30px]" :logo="di.logo" :icon="di.icon" :label="di.label" />
+				<AppIconTile :size="DESKTOP_ICON" radius="rounded-[12px]" glyph="size-[24px]" :logo="di.logo" :icon="di.icon" :label="di.label" />
 				<textarea
 					v-if="renamingKey === di.key"
 					:ref="setRenameInput"
@@ -372,7 +372,7 @@ onBeforeUnmount(() => {
 				transform: 'scale(1.05)',
 			}"
 		>
-			<AppIconTile :size="DESKTOP_ICON" radius="rounded-[14px]" glyph="size-[30px]" :logo="os.dragGhost.view.logo" :icon="os.dragGhost.view.icon" :label="os.dragGhost.view.label" />
+			<AppIconTile :size="DESKTOP_ICON" radius="rounded-[12px]" glyph="size-[24px]" :logo="os.dragGhost.view.logo" :icon="os.dragGhost.view.icon" :label="os.dragGhost.view.label" />
 		</div>
 	</div>
 </template>
