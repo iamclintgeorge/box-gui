@@ -1,59 +1,126 @@
-# Box GUI
+<p align="center">
+  <img src="frontend/public/images/box.svg" alt="Box GUI" height="72">
+</p>
 
-The desktop on a Frappe Box's own screen. It replaces the kiosk dashboard: a macOS-style desktop where Pilot, Harbor and your sites open as windows, so a Frappe Box works as a mini PC while it keeps serving the network.
+<h1 align="center">Box GUI</h1>
 
-Box GUI is only for the person at the box. LAN and remote users keep using `frappe.local`, `pilot.local` and custom domains, exactly as before.
+<p align="center">
+  <strong>The desktop on a Frappe Box's own screen</strong>
+</p>
 
-## How it works
+<p align="center">
+  <img src="https://img.shields.io/badge/python-%3E=_3.11-green.svg" alt="Python >= 3.11">
+  <img src="https://img.shields.io/badge/frappe-v16-blue.svg" alt="Frappe v16">
+  <img src="https://img.shields.io/badge/version-0.1.0-lightgrey.svg" alt="Version 0.1.0">
+</p>
+
+Box GUI turns a Frappe Box into a mini PC. Plug in a monitor and you get a macOS-style desktop where [Pilot](https://github.com/frappe/pilot), Harbor and your Frappe apps open as windows, while the box keeps serving your network.
+
+It is only for the person at the box. Everyone else keeps using `frappe.local`, `pilot.local` and custom domains as before.
+
+## Key Features
+
+- **Your site's apps on the desktop**: the default site's apps appear in the dock and on the desktop, with nothing installed on the site
+- **Native windows**: sidebars, lists and forms open as desktop windows. Apps with their own frontend, such as Gameplan, open in a framed window
+- **Harbor's apps**: self-hosted apps running in Harbor appear beside your Frappe apps
+- **One unlock**: the Pilot admin password unlocks the desktop and signs you in to Pilot and Harbor
+- **Always up to date**: apps you install or remove join or leave the open desktop without a reload
+- **Make it yours**: wallpapers, icon positions and recent items are saved on the box
+
+## Requirements
+
+- Python 3.11+ and [uv](https://docs.astral.sh/uv/)
+- Node.js and Yarn, to build the desktop
+- A running Pilot bench with a Frappe v16 site. Apps on older sites open as framed pages
+- Harbor (optional), for self-hosted apps
+
+## Getting Started
+
+Run Box GUI on a development machine against a Pilot bench:
+
+```bash
+git clone https://github.com/iamclintgeorge/box-gui
+cd box-gui
+scripts/link-framework-ui <path to the bench's apps/frappe>   # once
+(cd frontend && yarn install && yarn build)
+PILOT_PORT=7001 SITE_PORT=8000 SITE=mysite.localhost scripts/dev
+```
+
+Open <http://box.localhost:9001> and unlock it with the Pilot admin password.
+
+| Variable | Meaning |
+|---|---|
+| `PILOT_PORT` | The port of Pilot's admin API |
+| `SITE_PORT` | The port of the bench's web server |
+| `SITE` | The default site |
+
+`scripts/link-framework-ui` links the `ui` package that ships inside Frappe v16, because it is not published on npm.
+
+## Configuration
+
+Box GUI reads its settings from environment variables:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `BOX_GUI_DOMAIN` | `box.localhost` | The parent name of every window's address |
+| `BOX_GUI_PILOT_ADMIN_URL` | `http://127.0.0.1:7001` | Pilot's admin API, used to unlock and to sign in to sites |
+| `BOX_GUI_SITE_API_URL` | `http://127.0.0.1:8000` | The bench's web server |
+| `BOX_GUI_HARBOR_API_URL` | `http://127.0.0.1:7100` | Harbor's API |
+| `BOX_GUI_SITE` | (none) | The default site, until you choose one in Settings ▸ Site |
+| `BOX_GUI_STATE_PATH` | `/var/lib/box-gui/state.json` | The default site, icons, recents and wallpaper. Uploaded wallpapers go in a folder beside it |
+| `BOX_GUI_SECRET_PATH` | `/var/lib/box-gui/secret` | The session signing key, created on first start |
+| `BOX_GUI_SESSION_HOURS` | `12` | How long an unlock lasts |
+| `BOX_GUI_PILOT_URL`, `BOX_GUI_HARBOR_URL` | (derived) | The address of the Pilot or Harbor window, for development without the box's nginx |
+
+### Running on a box
+
+- Run a single gunicorn worker with threads. Sign-in sessions live in that process's memory, so a second worker would not see them.
+- The box's nginx must send `/_box-sign-in/` on `pilot.box.localhost` and `harbor.box.localhost` to Box GUI. This is how Pilot and Harbor open already signed in.
+
+## How It Works
 
 ```text
 cage (kiosk browser) ─▶ http://box.localhost ─▶ box-gui (Flask, 127.0.0.1:9001)
-                                                  ├─ /os         the desktop (the original Frappe OS frontend)
-                                                  ├─ /box-api    lock screen, default site, opening Pilot and Harbor
+                                                  ├─ /os         the desktop
+                                                  ├─ /box-api    lock screen, settings, opening Pilot and Harbor
                                                   └─ the rest    the default site, signed in
 windows frame: pilot.box.localhost, harbor.box.localhost, <app>.apps.box.localhost
 ```
 
-- **The desktop** is the original Frappe OS frontend. `frontend/src/box/` holds what only Box GUI has: the lock screen, the default site setting, the Frappe mark and the app switcher.
-- **The default site's apps** appear directly in the dock and on the desktop. Change the site in Settings ▸ Site. They open as native windows (sidebar, lists, forms); an app with its own frontend, such as Gameplan, opens in a framed window. Nothing is installed on the site.
-- **Where the site's apps come from.** `box_gui/site_desk/` reads Desk's own page (`frappe.boot`: apps, sidebars, permissions) and the standard APIs Desk uses for doctypes and cards. Desk stays the only source of truth. This needs Frappe 16; the apps of an older site open as framed pages. See [ADR 0044](frontend/docs/adr/0044-box-gui-reads-desk-itself.md).
-- **Passing through to the site.** The desktop calls the site at Box GUI's own address. The site's session (`sid`) stays on the server; its other cookies reach the browser, because apps with their own frontend read them. Socket.IO is not passed through, so there are no live updates yet.
-- **Lock screen.** The Pilot admin password unlocks Box GUI, which signs in to Pilot and Harbor. Sessions are kept in memory only, so restarting Box GUI locks it. Locking ends Pilot's session; the site's session stays in Box GUI's memory, out of the browser's reach, because opening one takes over a second.
-- **Opening fast.** The desktop starts from Box GUI's last copy of its data (`desk_cache.py`) and then asks `/box-api/changes`, again every 10 seconds and when the window gets focus. An app installed or removed, on the site or in Harbor, joins or leaves the desktop without a reload.
-- **Harbor's apps.** A running app appears once it has a name in nginx or answers HTTP on its first published port. Its window opens `http://<app>.apps.box.localhost`, with that port when it has no name.
-- **Pilot and Harbor open signed in.** `/box-api/enter/<name>` redirects to `/_box-sign-in/<name>` on that app's own name with a one-time ticket; Box GUI sets the app's cookie there and moves on to the app. The box's nginx must therefore send `/_box-sign-in/` on `pilot.box.localhost` and `harbor.box.localhost` to Box GUI.
-- **Icons, recents and wallpapers** are saved by Box GUI on the box (`state.json` and the `wallpapers` folder beside it), not on the site.
+- **Desk is the source of truth.** Box GUI reads apps, sidebars and permissions from Desk's own page, and uses the same APIs as Desk for lists and forms. See [ADR 0044](frontend/docs/adr/0044-box-gui-reads-desk-itself.md).
+- **The site's session stays on the server.** Box GUI passes requests to the site and keeps the session ID out of the browser.
+- **Locking** ends the Pilot session. Sessions are held only in memory, so restarting Box GUI also locks it.
+- **Opening fast.** The desktop starts from the last copy of its data, then checks for changes every 10 seconds and whenever the window gets focus.
+- **Harbor's apps** appear once they have a hostname or answer on their first published port.
 
-## Settings
+Socket.IO is not passed through yet, so lists and forms don't update live.
 
-Read from the environment (`BOX_GUI_*`):
+## Project Layout
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `BOX_GUI_DOMAIN` | `box.localhost` | The parent name every window is framed under |
-| `BOX_GUI_PILOT_ADMIN_URL` | `http://127.0.0.1:7001` | Pilot's admin API: the lock screen and site logins |
-| `BOX_GUI_SITE_API_URL` | `http://127.0.0.1:8000` | The bench's web server, where the default site is reached |
-| `BOX_GUI_HARBOR_API_URL` | `http://127.0.0.1:7100` | Harbor's API, for its apps |
-| `BOX_GUI_SITE` | (none) | The default site until one is chosen in Settings |
-| `BOX_GUI_STATE_PATH` | `/var/lib/box-gui/state.json` | The default site, icons, recents and wallpaper; uploaded wallpapers go in a folder beside it |
-| `BOX_GUI_SECRET_PATH` | `/var/lib/box-gui/secret` | The session signing key, created on first start |
-| `BOX_GUI_SESSION_HOURS` | `12` | How long an unlock lasts |
-| `BOX_GUI_PILOT_URL`, `BOX_GUI_HARBOR_URL` | (derived) | Override a window's URL, for development without the box's nginx |
+| Path | Contents |
+|---|---|
+| `box_gui` | The Flask service: unlocking, the site proxy, Pilot and Harbor clients, saved state |
+| `box_gui/site_desk` | Reads apps, sidebars and doctypes from the site's Desk |
+| `frontend` | The desktop, in Vue 3 and frappe-ui, based on Frappe OS |
+| `frontend/src/box` | What only Box GUI has: the lock screen, site settings and app switcher |
+| `frontend/docs` | Design notes and architecture decisions |
+| `scripts` | Development helpers |
+| `tests` | Tests for the service |
 
-## Develop
+## Development
 
-```bash
-scripts/link-framework-ui <path to a v16 frappe app>   # once: the @framework/ui package
-cd frontend && yarn install && yarn build                       # builds into box_gui/static/
-cd .. && scripts/dev                                             # against a running Pilot bench
-```
-
-Open `http://box.localhost:9001`. `scripts/dev` uses the dev-frappe-os bench; set `PILOT_PORT`, `SITE_PORT` and `SITE` for another one. Run one gunicorn worker with threads: an unlock's sessions live in that process's memory.
-
-## Test
+<details>
+<summary>Tests and checks</summary>
 
 ```bash
 uv run --extra test pytest        # service
-cd frontend && yarn test          # desktop
-cd frontend && yarn typecheck
+cd frontend
+yarn test                         # desktop
+yarn typecheck
 ```
+
+`scripts/dev` keeps its signing key and state in `.dev/`, which git ignores.
+
+</details>
+
+See the [frontend docs](frontend/docs/README.md) for the desktop's design and architecture decisions.
