@@ -29,23 +29,19 @@ def system_apps(settings: Settings) -> list[dict]:
     ]
 
 
-def harbor_apps(settings: Settings, deployments: list[dict]) -> list[dict]:
-    """One window per Harbor app that serves a web page, at `<app>.apps.<domain>`: through nginx when
-    Harbor gave it a name, otherwise straight to the port it publishes."""
+def harbor_apps(deployments: list[dict]) -> list[dict]:
+    """One window per Harbor app that serves a web page, at the address Harbor gives for this screen.
+    Harbor also serves that address, so Box GUI never works one out itself."""
     return [
         _app(
             f"box-app-{app['name']}",
             app["name"],
-            f"http://{app['name']}.apps.{settings.domain}{_port(app)}/",
+            app["desktop_url"],
             logo=f"{HARBOR_LOGO_PATH}{app['catalog_app']}" if app.get("catalog_app") else "",
             icon="lucide-box",
         )
         for app in deployments
     ]
-
-
-def _port(app: dict) -> str:
-    return "" if app.get("proxy_port") else f":{app['ports'][0]}"
 
 
 def framed_site_apps(apps: list[dict]) -> list[dict]:
