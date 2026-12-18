@@ -6,19 +6,22 @@
 // The pure decision (which cell, whether it counts as a drop) lives in geometry/grid; this module is
 // the thin wiring that turns a released drag into a brand-new desktop Placement. A bare-app or
 // doctype/applet reference all pin the same way — the reference is opaque to the placement write.
-import { occupiedDesktopCells, startIconDrag, desktopRef, droppedOnDock, dockDrop } from '@/desktop/geometry'
-import { dockInsertPlan } from '@/desktop/dock-model'
-import { writePlacementOverride, usePlacements } from '@/placements'
+import { occupiedDesktopCells, startIconDrag, desktopRef, droppedOnDock } from '@/desktop/geometry'
+import { cellKey, freeCellFrom, type Cell } from '@/desktop/grid'
+import { writePlacementOverride } from '@/placements'
+import { dropOnDock } from '@/placements/dock-drop'
 import type { FinderItem } from './locations'
 
-// Begin dragging a Finder tile out onto the desktop. The drag starts from the tile's own on-screen
+// Begin dragging Finder tiles out onto the desktop; the pressed one comes first and the others are the
+// rest of the selection. The drag starts from the pressed tile's own on-screen
 // position (so it follows the cursor from where it is), expressed in desktop-local pixels; on release
 // the pointer loop snaps to a grid cell, flowing off any occupied cell, and we persist a NEW desktop
 // Placement at that cell. A press that didn't move is a click (handled by the caller's @click), so we
 // only write on a real move — never on a tap. Unlike a desktop-icon move, the Finder tile has no
 // element on the desktop, so we hand its presentation to startIconDrag as the floating drag ghost
 // (#04) — otherwise the drag would look like nothing is being held.
-export function startFinderDrag(item: FinderItem, tileRect: DOMRect, e: PointerEvent): void {
+export function startFinderDrag(items: FinderItem[], tileRect: DOMRect, e: PointerEvent): void {
+  const item = items[0]
   const desktop = desktopRef.el?.getBoundingClientRect()
   const ox = tileRect.left - (desktop?.left ?? 0)
   const oy = tileRect.top - (desktop?.top ?? 0)
@@ -28,19 +31,20 @@ export function startFinderDrag(item: FinderItem, tileRect: DOMRect, e: PointerE
     // desktop pin; a release back over a window (the Finder itself, or any other) is neither. The dock
     // is checked first — it sits over the wallpaper, so a dock drop would also read as a desktop drop.
     if (!moved) return
-    if (droppedOnDock(drop)) insertDockPin(item.ref)
-    else if (droppedOnDesktop(drop)) writePlacementOverride({ region: 'desktop', ref: item.ref, position: cell })
-  }, e, { label: item.label, logo: item.logo, icon: item.icon })
+    if (droppedOnDock(drop)) dropOnDock(items.map((dragged) => dragged.ref))
+    else if (droppedOnDesktop(drop)) pinToDesktopFrom(cell, items, occupied)
+  }, e, { label: item.label, logo: item.logo, icon: item.icon, count: items.length })
 }
 
-// Pin a dropped reference into the dock at the previewed slot (`dockDrop.index`, set live by Dock.vue
-// as the ghost crossed the tiles), falling back to the end. dockInsertPlan re-orders every pin the
-// insert shifts, so the row lands the new tile exactly where the gap previewed it — not just appended.
-function insertDockPin(ref: FinderItem['ref']): void {
-  const dock = usePlacements().dock()
-  const plan = dockInsertPlan(dock, dockDrop.index ?? dock.length)
-  for (const { placement, order } of plan.moved) void writePlacementOverride({ region: 'dock', ref: placement.ref, position: { order } })
-  void writePlacementOverride({ region: 'dock', ref, position: { order: plan.newOrder } })
+// The first tile takes the drop cell and the rest fill the free cells after it.
+function pinToDesktopFrom(cell: Cell, items: FinderItem[], occupied: Cell[]): void {
+  const taken = new Set(occupied.map(cellKey))
+  let next = cell
+  for (const item of items) {
+    next = freeCellFrom(next, taken, desktopRef.w, desktopRef.h)
+    taken.add(cellKey(next))
+    void writePlacementOverride({ region: 'desktop', ref: item.ref, position: next })
+  }
 }
 
 // Did the drag release over the bare desktop? The floating ghost is click-through (pointer-events:none),

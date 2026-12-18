@@ -4,17 +4,18 @@
 // comes from config/*. This slice owns "what windows exist and what they show".
 import { computed } from 'vue'
 import { appForDoctype, soleWorkspace, workspaceForDoctype } from '@/registry'
-import { recordRecent } from '@/recents'
+import { forgetRecent, recordRecent } from '@/recents'
 import { openedNatively } from '@/box/native-apps'
 import { useWallpapers, wallpaperSelection, setSelection } from '@/wallpapers'
 import { bumpZ, geoMap, setGeo } from './geometry'
+import { isShown, shownWindows, topShown } from './spaces'
 import { state } from './state'
 import {
   dashboardSurface, listSurface, formSurface, appSettingsSurface, settingsSurface, finderSurface, appletSurface,
   initialSurface, workspaceBodySurface, sameSurface, isBuiltin, windowRole, surfaceAppId, subjectKey,
   placementSurface, isAppRef,
 } from '@/surface'
-import { pruneWindow, dropWindow, windowIsDirty } from './working-state'
+import { pruneWindow, dropWindow, windowIsDirty, entryFor } from './working-state'
 import { clearSelection } from './selection'
 import { clearFocusKind } from './focus-kind'
 import type { DockPosition, OsWindow, RowOpenTarget, Surface, SurfaceRef, WallpaperDef } from '@/types'
@@ -146,7 +147,7 @@ function spawnWindow(id: string, appId: string, surface: Surface | null): OsWind
 // instance reads as visibly distinct from the window already on screen.
 function applyOpenSize(id: string, isExtra: boolean): void {
   if (!state.rememberWindowSize || isExtra) delete state.geo[id]
-  setGeo(id, { z: bumpZ(), min: false })
+  setGeo(id, { z: bumpZ(), min: false, space: state.space })
 }
 
 // Focus-or-create a window for an app, giving it `surface` if provided.
@@ -301,6 +302,23 @@ export function openAspect(winId: string, aspect: string) {
 // A blank create form. `'new'` is the sentinel record name: the form renders empty
 // and OSForm creates the doc on Save, then navigates to the real record.
 export const openNew = (winId: string, dt: string) => navFocus(winId, formSurface(dt, 'new'))
+// A create form that already holds `values`, as an unsaved draft (a record's Duplicate).
+export function openNewWith(winId: string, dt: string, values: Record<string, unknown>) {
+  openNew(winId, dt)
+  Object.assign(entryFor(winId, subjectKey(formSurface(dt, 'new')), 'ephemeral'), { value: values, dirty: true })
+}
+// A record is gone: windows showing it go to its list, and Back never leads to it.
+export function forgetRecord(dt: string, name: string) {
+  forgetRecent(dt, name)
+  const isGone = (s: Surface) => isBuiltin(s) && s.view === 'form' && s.doctype === dt && s.recordName === name
+  for (const w of state.windows) {
+    w.back = (w.back || []).filter((s) => !isGone(s))
+    w.fwd = (w.fwd || []).filter((s) => !isGone(s))
+    if (!isGone(w.surface)) continue
+    swapSurface(w, listSurface(dt))
+    pruneWindow(w.id, reachableSubjects(w))
+  }
+}
 export const goHome = (winId: string) => navFocus(winId, dashboardSurface(windowAppId(winId)))
 
 // The app a window belongs to (read off its current surface; falls back to parsing the id). The id
@@ -342,8 +360,31 @@ export function confirmCloseWin() {
   const id = state.closeConfirm
   state.closeConfirm = null
   if (id) closeWin(id)
+  askNextQuit()
 }
-export const cancelCloseWin = () => { state.closeConfirm = null }
+export const cancelCloseWin = () => { state.closeConfirm = null; quitting = [] }
+
+// Quit an app: close its windows, asking first about each one with unsaved changes. Cancelling one
+// keeps it and the ones not asked about yet.
+let quitting: string[] = []
+export function quitApp(appId: string) {
+  const ids = state.windows.filter((w) => windowRole(w.id) !== 'system' && surfaceAppId(w.surface) === appId).map((w) => w.id)
+  quitting = ids.filter(windowIsDirty)
+  ids.filter((id) => !quitting.includes(id)).forEach(closeWin)
+  askNextQuit()
+}
+function askNextQuit() {
+  const id = quitting.shift()
+  if (!id) return
+  activateWin(id)
+  state.closeConfirm = id
+}
+// Hide an app: minimize every window it has on screen.
+export function hideApp(appId: string) {
+  state.windows
+    .filter((w) => windowRole(w.id) !== 'system' && surfaceAppId(w.surface) === appId && !geoMap.value[w.id]?.min)
+    .forEach((w) => minimizeWin(w.id))
+}
 
 export function closeWin(id: string) {
   // Ephemeral Working state dies with the window; durable survives (a reopened window reuses its id
@@ -357,15 +398,11 @@ export function closeWin(id: string) {
     // Fall back to the top-most still-visible window only; never un-minimize a
     // hidden one. If nothing visible remains, focus clears to the bare desktop
     // and the route settles on /os/ (the focusSig watcher mirrors activeId).
-    let top: string | null = null, tz = -1
-    state.windows.forEach((w) => {
-      const g = geoMap.value[w.id] || {}
-      if (g.min) return
-      if ((g.z || 0) >= tz) { tz = g.z || 0; top = w.id }
-    })
+    const top = topShown()
     state.activeId = top
     if (top) setGeo(top, { z: bumpZ() })
   }
+  if (state.snapAssist?.beside === id) state.snapAssist = null
   if (state.split && (state.split[0] === id || state.split[1] === id)) state.split = null
 }
 
@@ -375,13 +412,7 @@ export function minimizeWin(id: string) {
   // Minimizing the active window hands focus to the top-most still-visible window
   // (the route mirrors the new activeId via focusSig); if nothing else is visible,
   // focus clears to the bare desktop.
-  let top: string | null = null, tz = -1
-  state.windows.forEach((w) => {
-    if (w.id === id) return
-    const g = geoMap.value[w.id] || {}
-    if (g.min) return
-    if ((g.z || 0) >= tz) { tz = g.z || 0; top = w.id }
-  })
+  const top = topShown(id)
   state.activeId = top
   if (top) setGeo(top, { z: bumpZ() })
 }
@@ -392,7 +423,7 @@ export function minimizeWin(id: string) {
 // when other windows sit behind it.
 export function clearFocus() {
   state.windows.forEach((w) => {
-    if (!(geoMap.value[w.id] || {}).min) setGeo(w.id, { min: true })
+    if (isShown(w.id)) setGeo(w.id, { min: true })
   })
   state.activeId = null
 }
@@ -409,7 +440,7 @@ export function openAppSettings(appId: string, pane = 'General') {
   const w = state.windows.find((x) => x.id === id)
   if (!w) state.windows.push({ id, surface: appSettingsSurface(appId, pane) })
   else if (isBuiltin(w.surface)) w.surface.params = { pane }
-  setGeo(id, { z, min: false })
+  setGeo(id, { z, min: false, space: state.space })
   state.activeId = id
   state.menu = null
 }
@@ -421,7 +452,7 @@ export const setAppSettingsPane = (id: string, pane: string) => {
 
 // ---- split view --------------------------------------------------------------
 export function enterSplit() {
-  const apps = state.windows.filter((w) => !(geoMap.value[w.id] || {}).min)
+  const apps = shownWindows()
   if (apps.length < 2) return
   const sorted = [...apps].sort((a, b) => ((geoMap.value[b.id] || {}).z || 0) - ((geoMap.value[a.id] || {}).z || 0))
   state.split = [sorted[1].id, sorted[0].id]
@@ -454,7 +485,7 @@ export function openSettings(pane = 'General') {
   const w = state.windows.find((x) => x.id === id)
   if (!w) state.windows.push({ id, surface: settingsSurface(pane) })
   else if (isBuiltin(w.surface)) w.surface.params = { pane }
-  setGeo(id, { z, min: false })
+  setGeo(id, { z, min: false, space: state.space })
   state.activeId = id
   state.menu = null
 }
@@ -475,7 +506,7 @@ export function openFinder(location = 'Applications') {
   const w = state.windows.find((x) => x.id === id)
   if (!w) state.windows.push({ id, surface: finderSurface(location) })
   else if (isBuiltin(w.surface)) w.surface.params = { location }
-  setGeo(id, { z, min: false })
+  setGeo(id, { z, min: false, space: state.space })
   state.activeId = id
   state.menu = null
   state.paletteOpen = false

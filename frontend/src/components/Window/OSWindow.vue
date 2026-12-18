@@ -21,6 +21,8 @@ import AppDashboard from "./AppDashboard.vue";
 import EmptyAppPane from "./EmptyAppPane.vue";
 import AspectRail from "./AspectRail.vue";
 import AspectPane from "./AspectPane.vue";
+import { shownRect } from "@/desktop/overview";
+import { windowView } from "@/desktop/window-view";
 import { windowRole, sidebarKind, DEFAULT_ASPECT, aspectById } from "@/surface";
 // OsWindow feeds defineProps, so these come from concrete modules, not the @/types barrel
 // (its `export *` breaks @vue/compiler-sfc's macro resolver — see DoctypeView.vue).
@@ -86,14 +88,22 @@ const TOP = 32,
 // the box-shadow — an inline box-shadow would otherwise override Tailwind's ring —
 // plus a focus-dependent contained drop shadow.
 // Outline token (not a hardcoded black ring) so the frame stays visible in dark mode.
-	const RING = "0 0 0 1px var(--outline-gray-2)";
+const RING = "0 0 0 1px var(--outline-gray-2)";
 const SHADOW_ACTIVE = `${RING}, 0 16px 40px -16px rgba(20,16,50,0.45), 0 4px 12px -6px rgba(0,0,0,0.25)`;
 const SHADOW_INACTIVE = `${RING}, 0 10px 28px -18px rgba(20,16,50,0.35)`;
 
 // Only the runtime geometry lives inline (arbitrary px from the drag/resize store,
 // focus-dependent border/shadow). The static box — absolute/flex/col/bg/overflow —
 // is Tailwind on the root element.
-const styleWin = computed(() => {
+const styleWin = computed(() => placeStyle.value + overviewStyle.value);
+// In the overview the window is drawn smaller in its own place there; the overview takes the clicks.
+const overviewStyle = computed(() => {
+	const place = os.overviewPlaces.value[props.win.id];
+	if (!place) return "";
+	const from = shownRect(props.win.id);
+	return `transform-origin:0 0;transform:translate(${place.x - from.x}px,${place.y - from.y}px) scale(${place.scale});`;
+});
+const placeStyle = computed(() => {
 	const dw = os.desktopRef.w || 1280;
 	if (inSplit.value) {
 		const isLeft = os.state.split![0] === props.win.id;
@@ -138,7 +148,7 @@ const sidebar = computed(() => sidebarKind(surf.value));
 // restored on reload and stepped by browser back/forward. Absent = the default ('details').
 const aspect = computed(() => (surf.value.kind === "builtin" && surf.value.aspect) || DEFAULT_ASPECT);
 const activeAspect = computed(() => aspectById(aspect.value));
-// A non-Details Aspect of a form swaps the main pane to its (placeholder) pane; Details and
+// A non-Details Aspect of a form swaps the main pane to its own pane; Details and
 // every non-form surface keep the generic DoctypeView / dashboard body.
 const showAspectPane = computed(() => sidebar.value === "aspect" && aspect.value !== DEFAULT_ASPECT);
 
@@ -170,8 +180,10 @@ const viewProps = computed<ViewProps>(() => {
 <template>
 	<Transition name="os-window" appear>
 	<div
-		v-show="!g.min"
+		v-show="os.isShown(win.id)"
 		:data-win-id="win.id"
+		role="group"
+		:aria-label="windowView(win).detail"
 		class="absolute"
 		:class="{ 'os-window-glide': !os.gesture.active }"
 		:style="styleWin"
@@ -215,7 +227,7 @@ const viewProps = computed<ViewProps>(() => {
 					<div class="flex min-w-0 flex-1 flex-col">
 						<AppDashboard v-if="mode === 'dashboard'" :win="win" />
 						<EmptyAppPane v-else-if="mode === 'empty'" :app-name="app.name" />
-						<AspectPane v-else-if="showAspectPane && activeAspect" :aspect="activeAspect" />
+						<AspectPane v-else-if="showAspectPane && activeAspect" :aspect="activeAspect" :doctype="s.doctype!" :name="s.recordName!" />
 						<DoctypeView v-else v-bind="viewProps" />
 					</div>
 				</div>
@@ -271,7 +283,8 @@ const viewProps = computed<ViewProps>(() => {
 		left 0.22s cubic-bezier(0.2, 0.8, 0.2, 1),
 		top 0.22s cubic-bezier(0.2, 0.8, 0.2, 1),
 		width 0.22s cubic-bezier(0.2, 0.8, 0.2, 1),
-		height 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+		height 0.22s cubic-bezier(0.2, 0.8, 0.2, 1),
+		transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .os-window-enter-active,
 .os-window-leave-active {

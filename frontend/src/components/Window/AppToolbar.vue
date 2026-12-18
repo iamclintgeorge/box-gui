@@ -9,6 +9,7 @@ import { Button, Avatar } from "frappe-ui";
 import StatusPill from "@/components/StatusPill.vue";
 import { indicatorFor } from "@/indicators/indicator";
 import { useOS } from "@/desktop";
+import { plainText } from "@/data/plain-text";
 import { TOOLBAR_SLOT } from "@/components/window-chrome";
 // OsWindow feeds defineProps, so import it from the concrete module, not the @/types barrel
 // (its `export *` breaks @vue/compiler-sfc's macro resolver — see summary.md gotcha).
@@ -81,7 +82,7 @@ const crumbs = computed(() => {
 			const r = os.recordObj(s.value.doctype!, s.value.recordName!);
 			const titleField = os.fieldMetaFor(s.value.doctype!).data?.title_field;
 			out.push({
-				label: (r && (r[titleField || ""] || r.name)) || s.value.recordName!,
+				label: plainText((r && (r[titleField || ""] || r.name)) || s.value.recordName!),
 				clickable: false,
 			});
 		}

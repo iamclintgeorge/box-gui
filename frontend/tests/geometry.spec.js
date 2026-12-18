@@ -107,6 +107,8 @@ describe('placing a window', () => {
   it('offers a half at each side, the whole screen at the menu bar, and nothing elsewhere', () => {
     expect(snapTarget(2, 400, 1280, 800)).toMatchObject({ edge: 'left', x: 0, w: 640, y: 34, h: 766 })
     expect(snapTarget(1279, 400, 1280, 800)).toMatchObject({ edge: 'right', x: 640, w: 640 })
+    expect(snapTarget(2, 40, 1280, 800)).toMatchObject({ edge: 'top-left', x: 0, y: 34, w: 640, h: 383 })
+    expect(snapTarget(1279, 790, 1280, 800)).toMatchObject({ edge: 'bottom-right', x: 640, y: 417, h: 383 })
     expect(snapTarget(600, 10, 1280, 800).edge).toBe('top')
     expect(snapTarget(600, 400, 1280, 800)).toBeNull()
   })
@@ -125,6 +127,25 @@ describe('placing a window', () => {
     os.onPointerMove(pointer('pointermove', 500, 200, 1))
     os.onPointerUp()
     expect(geo()).toMatchObject({ w, h })
+  })
+
+  it('keeps filling its half when the screen changes size', () => {
+    os.openApp('frappe')
+    os.tileStep('app:frappe', 'right')
+    desktopRef.w = 1000
+    expect(os.geoMap.value['app:frappe']).toMatchObject({ x: 500, w: 500 })
+  })
+
+  it('dragging a maximized window down gives it its own size, but a small shake does not', () => {
+    os.openApp('frappe')
+    const { w } = os.geoMap.value['app:frappe']
+    os.toggleZoom('app:frappe')
+    os.startDrag('app:frappe', pointer('pointerdown', 640, 50, 1))
+    os.onPointerMove(pointer('pointermove', 641, 51, 1))
+    expect(os.geoMap.value['app:frappe'].max).toBe(true)
+    os.onPointerMove(pointer('pointermove', 640, 250, 1))
+    os.onPointerUp()
+    expect(os.geoMap.value['app:frappe']).toMatchObject({ max: false, w, x: 640 - w / 2 })
   })
 
   it('maximizes from the top edge and keeps its own size to restore to', () => {

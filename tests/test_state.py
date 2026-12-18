@@ -51,3 +51,11 @@ def test_changes_from_several_threads_are_all_kept(tmp_path):
     with ThreadPoolExecutor(8) as pool:
         list(pool.map(lambda n: state.save_placement("dock", {"app": str(n)}, {}), range(40)))
     assert len(state.placements) == 40
+
+
+def test_a_deleted_record_leaves_the_recents(tmp_path):
+    state = State(str(tmp_path / "state.json"))
+    for name in ("a", "b"):
+        state.add_recent("site", {"name": name})
+    state.forget_recent("site", {"name": "b"})
+    assert state.recents("site") == [{"name": "a"}]

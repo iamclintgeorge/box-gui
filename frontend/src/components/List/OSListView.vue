@@ -8,13 +8,15 @@
 // only. Selection is live (selectable) and emitted; bulk actions are deferred. Loading/
 // error are owned here; ListView owns only the empty state. Row click opens a form window
 // via `onOpen` — the OS opens windows, not router routes, so we use options.onRowClick.
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Button, Avatar } from 'frappe-ui'
 // frappe-ui 1.x keeps the ListView family in its experimental entry.
 import { ListView, ListHeader, ListRows, ListSelectBanner } from 'frappe-ui/experimental'
 import StatusPill from '../StatusPill.vue'
 import OSContextMenu from '../OSContextMenu.vue'
 import { cellKind } from './list-columns'
+import { isTextEntry } from '@/actions/shortcuts'
+import { quickLook } from '@/desktop/quick-look'
 // These feed defineProps, so import from concrete modules, not the @/types barrel (its
 // `export *` breaks @vue/compiler-sfc's macro resolver — see DoctypeView.vue).
 import type { DoctypeMeta } from '@/config/types'
@@ -99,10 +101,9 @@ const rowName = ref<string | null>(null)
 // Every cell carries `data-row-name`; climb from the event target to the first ancestor whose
 // cells all share ONE name (that element IS a single row's grid). The multi-row scroll
 // container holds many names, so a click below the rows resolves to nothing.
-function rowNameFromEvent(e: MouseEvent): string | null {
-  let el = e.target as HTMLElement | null
-  const stop = e.currentTarget as HTMLElement
-  while (el && el !== stop) {
+const rowNameFromEvent = (e: MouseEvent): string | null => nameFrom(e.target as HTMLElement | null)
+function nameFrom(el: HTMLElement | null): string | null {
+  while (el && el !== container.value) {
     if (el.dataset?.rowName) return el.dataset.rowName
     const cells = el.querySelectorAll<HTMLElement>('[data-row-name]')
     if (cells.length) {
@@ -125,10 +126,25 @@ const rowMenuItems = computed(() => {
   const name = rowName.value
   if (!name) return []
   return [
+    { label: 'Quick Look', icon: 'lucide-eye', onClick: () => quickLook({ doctype: props.doctype, name }) },
     { label: 'Open', icon: 'lucide-square-arrow-out-up-right', onClick: () => (props.onOpenInline || props.onOpen)?.(props.doctype, name) },
     { label: 'Open in New Window', icon: 'lucide-app-window', onClick: () => props.onOpenNewWindow?.(props.doctype, name) },
   ]
 })
+
+// Space looks at the row under the pointer, or the one the keyboard is on.
+const pointed = ref<string | null>(null)
+function onKey(e: KeyboardEvent) {
+  if (e.key !== ' ' || e.defaultPrevented) return
+  const focused = document.activeElement
+  const inRow = focused instanceof HTMLElement && container.value?.contains(focused) && !['checkbox'].includes(focused.getAttribute('type') ?? focused.getAttribute('role') ?? '')
+  const name = (inRow && nameFrom(focused as HTMLElement)) || (isTextEntry(focused) ? null : pointed.value)
+  if (!name) return
+  e.preventDefault()
+  quickLook({ doctype: props.doctype, name })
+}
+onMounted(() => window.addEventListener('keydown', onKey))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 const options = computed(() => ({
   selectable: true,
@@ -148,7 +164,7 @@ const options = computed(() => ({
        (`overflow-y-auto`) is the sole scroller — the `ListHeader` above it stays fixed. -->
   <OSContextMenu :options="rowMenuItems">
   <div ref="container" class="flex min-h-0 flex-1 flex-col overflow-hidden px-3 py-1"
-       @contextmenu.capture="onRowContextMenu" @scroll.capture.passive="onScroll">
+       @contextmenu.capture="onRowContextMenu" @pointermove.passive="pointed = rowNameFromEvent($event)" @pointerleave="pointed = null" @scroll.capture.passive="onScroll">
     <div v-if="error" class="px-[14px] py-[34px] text-center text-[13px] text-ink-red-6">{{ error }}</div>
     <div v-else-if="!rows.length && loading" class="px-[14px] py-[34px] text-center text-[13px] text-ink-gray-4">Loading…</div>
     <ListView

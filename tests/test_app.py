@@ -36,6 +36,16 @@ class FakeLogin:
 class FakePilot:
     def __init__(self):
         self.logins = 0
+        self.read = []
+
+    def metrics(self, pilot_sid):
+        return {"cpu_percent": 12, "memory": {"used": 1, "total": 2}, "disk": {"used": 1, "total": 4}}
+
+    def notifications(self, pilot_sid):
+        return [{"name": "n1", "title": "Backup failed", "is_read": False}]
+
+    def read_notifications(self, pilot_sid, name=None):
+        self.read.append(name)
 
     def site_session(self, pilot_sid, site):
         self.logins += 1
@@ -72,7 +82,7 @@ class RunningHarbor:
         return self.apps
 
     def desktop_apps(self, sid):
-        return self.on_screen
+        return {"apps": self.on_screen, "in_use": True}
 
     def open_desktop_app(self, sid, name):
         self.calls.append(("open", sid, name))
@@ -459,3 +469,21 @@ def test_locking_closes_native_apps_also_when_the_unlock_has_already_ended():
     client.get("/box-api/session")
     assert harbor.calls == [("close",)] * 2
     assert client.post("/box-api/native-apps/firefox/open", json={}).status_code == 401
+
+
+def test_list_views_are_saved_by_name_for_each_doctype():
+    client, _services = unlocked()
+
+    def save(name, layout, doctype="ToDo"):
+        body = {"doctype": doctype, "name": name, "layout": layout}
+        return client.post("/api/method/box_gui.save_view", json=body)
+
+    save("Mine", {"sort": [1]})
+    save("Urgent", {"sort": []})
+    save("Mine", {"sort": [2]})
+    assert save("  ", {}).status_code == 400
+    views = client.get("/api/method/box_gui.get_views?doctype=ToDo").get_json()["message"]
+    assert views == [{"name": "Mine", "layout": {"sort": [2]}}, {"name": "Urgent", "layout": {"sort": []}}]
+    assert client.get("/api/method/box_gui.get_views?doctype=User").get_json()["message"] == []
+    left = client.post("/api/method/box_gui.delete_view", json={"doctype": "ToDo", "name": "Mine"})
+    assert [view["name"] for view in left.get_json()["message"]] == ["Urgent"]

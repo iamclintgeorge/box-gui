@@ -3,7 +3,7 @@
 // collisions flow to the next free cell deterministically, and the server-delivered list lays out
 // into concrete cells the same way on every reload/device. Pure math — no DOM, no Vue.
 import { describe, expect, it } from 'vitest'
-import { cellToPixel, snapToCell, nextFreeCell, resolveDrop, layoutDesktop, CELL_W, CELL_H } from '../src/desktop/grid'
+import { cellToPixel, snapToCell, nextFreeCell, resolveDrop, resolveGroupDrop, layoutDesktop, CELL_W, CELL_H } from '../src/desktop/grid'
 
 const W = 1280, H = 800
 const key = (c) => c.column + ',' + c.row
@@ -95,5 +95,37 @@ describe('layoutDesktop — server list → concrete cells, identically every ti
   it('lays out the same list identically on every call (roam-stable)', () => {
     const list = [pin({ app: 'frappe' }), pin({ app: 'crm' }, { column: 0, row: 0 }), pin({ app: 'erpnext' })]
     expect(layoutDesktop(list, H)).toEqual(layoutDesktop(list, H))
+  })
+})
+
+it('layoutDesktop wraps a stored row that is below the screen into the next column', () => {
+  const pins = Array.from({ length: 10 }, (_, row) => ({ region: 'desktop', ref: { app: 'a' + row }, position: { column: 0, row } }))
+  const cells = layoutDesktop(pins, H) // seven rows fit
+  expect(cells[6]).toEqual({ column: 0, row: 6 })
+  expect(cells.slice(7)).toEqual([0, 1, 2].map((row) => ({ column: 1, row })))
+})
+
+describe('resolveGroupDrop — several icons move as one', () => {
+  const at = (column, row) => ({ column, row })
+  const drop = (cells, to, occupied = []) => resolveGroupDrop(cells, cellToPixel(to, W), occupied, W, H)
+
+  it('keeps the shape of the group', () => {
+    expect(drop([at(0, 0), at(0, 1), at(1, 0)], at(3, 2))).toEqual([at(3, 2), at(3, 3), at(4, 2)])
+  })
+
+  it('stops the whole group at the edges', () => {
+    expect(drop([at(1, 1), at(0, 0)], at(0, 0))).toEqual([at(1, 1), at(0, 0)])
+    expect(drop([at(0, 0), at(1, 0)], at(11, 0))).toEqual([at(10, 0), at(11, 0)])
+  })
+
+  it('never flows past the left edge', () => {
+    const full = Array.from({ length: 7 }, (_, row) => at(11, row))
+    expect(drop([at(0, 0)], at(11, 3), full)).toEqual([at(0, 0)])
+  })
+
+  it('flows off a taken cell without stacking the group on itself', () => {
+    const cells = drop([at(0, 0), at(0, 1)], at(2, 0), [at(2, 0)])
+    expect(new Set(cells.map(key)).size).toBe(2)
+    expect(cells.map(key)).not.toContain('2,0')
   })
 })

@@ -80,7 +80,7 @@ async function addWallpaper(event: Event): Promise<void> {
 <template>
   <div class="flex min-h-0 flex-1 flex-col gap-[22px] overflow-auto p-[18px]">
     <section v-for="group in groups" :key="group.label">
-      <h3 class="mb-[10px] text-[11px] font-medium uppercase tracking-wide text-ink-gray-5">{{ group.label }}</h3>
+      <h3 class="mb-[10px] text-[11px] font-medium text-ink-gray-5">{{ group.label }}</h3>
       <div class="grid grid-cols-4 gap-[14px]">
         <!-- Upload tile — only in the user's own section -->
         <label v-if="group.own" class="flex w-full cursor-pointer flex-col gap-[7px]">

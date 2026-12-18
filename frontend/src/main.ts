@@ -4,12 +4,18 @@ import type { LocationQuery, RouteLocationNormalized, RouteParamsGeneric } from 
 // project's content globs — without it only frappe-ui's prebuilt utilities exist and
 // app-specific classes silently no-op.
 import './index.css'
+import { frappeRequest, setConfig } from 'frappe-ui'
 import App from './App.vue'
 import LockScreen from './box/LockScreen.vue'
 import { keepDesktopUpToDate } from './box/live-desktop'
 import { watchNativeApps } from './box/native-apps'
 import { reloadPage } from './box/reload'
 import { isUnlocked } from './box/session'
+import { startIdleLock } from './box/idle-lock'
+import { watchNotifications } from './box/notifications'
+import { initPower } from './box/power'
+import { initPaletteCommands } from './actions'
+import { loadSystem } from './box/system'
 import { useOS } from '@/desktop'
 import { faviconHref, applyFavicon } from '@/desktop/favicon'
 import { getBoot, isRealUser, initOsApi } from '@/data'
@@ -146,6 +152,10 @@ function restoreFromHistory(to: RouteLocationNormalized) {
 }
 
 async function boot() {
+  // Frappe's shared components (the activity timeline, email) load through frappe-ui's resources, which
+  // ask for a method by its bare name until they are told it is Frappe's API.
+  setConfig('resourceFetcher', frappeRequest)
+
   // If the unlock ever ends (expiry, a restart of Box GUI), the data layer flags it on the failing
   // response. Wired first, so it covers the boot request too.
   setOnSessionExpired(redirectToLogin)
@@ -171,6 +181,8 @@ async function boot() {
   // Boot-independent: seed the Theme submenu's run Handlers + its checkmark provider (the seam that
   // bridges the OS chrome to frappe-ui's theme engine — kept out of the pure actions graph).
   initAppearance()
+  initPower()
+  initPaletteCommands(os, (doctype) => !!booted?.permissions[doctype]?.create)
 
   // 1. Hydrate the saved desktop FIRST — a deep-link layers onto the restored
   //    session, never wipes it.
@@ -211,8 +223,12 @@ async function boot() {
   watch(faviconHref, applyFavicon, { immediate: true })
 
   app.mount('#app')
-  if (booted) keepDesktopUpToDate(booted)
-  if (booted) watchNativeApps()
+  startIdleLock()
+  if (!booted) return
+  keepDesktopUpToDate(booted)
+  watchNotifications()
+  void loadSystem()
+  watchNativeApps()
 }
 
 const BOOT_RETRY_MS = 5_000

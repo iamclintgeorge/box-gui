@@ -5,7 +5,7 @@
 // curated `meta` prop; the rows, count and create-permission are live. Symmetric with
 // Form/OSForm — both are full view components DoctypeView resolves and renders.
 import { computed, inject, nextTick, ref, shallowRef, watch, watchEffect } from "vue";
-import { Button } from "frappe-ui";
+import { Button, dialog, toast } from "frappe-ui";
 import { ListFooter } from "frappe-ui/experimental";
 import { useListView } from "@framework/ui/ListView";
 import { Filter } from "@framework/ui/Filter";
@@ -13,6 +13,9 @@ import { SortBy } from "@framework/ui/SortBy";
 import { QuickFilter } from "@framework/ui/QuickFilter";
 import { ColumnSettings } from "@framework/ui/ColumnSettings";
 import OSListView from "./OSListView.vue";
+import ViewMenu from "./ViewMenu.vue";
+import BulkEditDialog from "./BulkEditDialog.vue";
+import type { ListLayout } from "./saved-views";
 import { listFetchFields, indicatorColumn } from "./list-columns";
 import { useOS } from "@/desktop";
 import { useWorkingState } from "@/desktop/use-working-state";
@@ -212,9 +215,44 @@ function onSelectionUpdate(selections: Set<unknown>) {
 // async meta load and render empty. It also re-runs on selection change via `selectedRecords()`
 // inside contextForOS (the Region gate returns [] until a selection exists).
 const selectionActions = computed(() => {
-	void fieldMeta.value.data; // dependency: re-project once scoped Actions are folded in
-	return toolbarItems(LIST_SELECTION, os);
+	const meta = fieldMeta.value.data; // also a dependency: re-project once scoped Actions are folded in
+	return [
+		...toolbarItems(LIST_SELECTION, os),
+		...(meta?.can_write ? [{ label: "Edit", onClick: () => { editing.value = [...os.selectedRecords()]; } }] : []),
+		...(meta?.can_delete ? [{ label: "Delete", onClick: () => askToDelete([...os.selectedRecords()]) }] : []),
+	];
 });
+// The selected names are taken at the click: the bar clears the selection right after it.
+const editing = ref<string[]>([]);
+function askToDelete(names: string[]) {
+	if (!names.length) return;
+	dialog.confirm({
+		title: `Delete ${names.length} ${names.length === 1 ? "record" : "records"}?`,
+		message: "This can't be undone.",
+		theme: "red",
+		confirmLabel: "Delete",
+		onConfirm: async () => {
+			try {
+				(await os.deleteDocs(doctype.value, names)).forEach((name) => os.forgetRecord(doctype.value, name));
+			} catch (e) {
+				toast.error((e as Error).message);
+			}
+		},
+	});
+}
+
+// ---- saved views ----
+const isDefaultView = computed(
+	() => !view.filters.conditions.value.length && !view.sort.by.value.length && !view.columns.isCustomized.value,
+);
+function openView(layout: ListLayout) {
+	resetView();
+	view.restore(JSON.parse(JSON.stringify(layout)));
+}
+function resetView() {
+	view.restore({ filters: [], sort: [] });
+	view.columns.reset();
+}
 </script>
 
 <template>
@@ -232,9 +270,10 @@ const selectionActions = computed(() => {
 			/>
 		</Teleport>
 		<!-- List-view controls toolbar (ADR-0025), all bound to one `useListView`. The bookmark
-         + "All" saved-view chip are gone — there is no saved-views feature yet. -->
+         menu on the left holds the saved views (ViewMenu). -->
 		<div class="flex flex-shrink-0 items-start gap-1.5 px-[14px] py-[7px]">
-			<!-- QuickFilter strip (left) — a projection over the SAME filter list the advanced
+			<ViewMenu :doctype="doctype" :layout="view.snapshot.value" :is-default="isDefaultView" @open="openView" @reset="resetView" />
+			<!-- QuickFilter strip — a projection over the SAME filter list the advanced
            Filter edits (shared array), so the two stay in sync. Its Customize toggle picks
            which fields are surfaced (defaults to the doctype's in_standard_filter fields). -->
 			<QuickFilter
@@ -277,6 +316,7 @@ const selectionActions = computed(() => {
 			@column-width-reset="onColumnWidthReset"
 			@scroll="onListScroll"
 		/>
+		<BulkEditDialog v-if="editing.length" :doctype="doctype" :names="editing" @close="editing = []" />
 		<!-- footer: frappe-ui's presentation-only ListFooter, backed by OS-store paging.
          v-model is the page length (a change refetches page 1). We own the right side via
          the slot: ListFooter's built-in load-more is gated by an internal computed that does

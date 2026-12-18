@@ -2,10 +2,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { nextTick } from 'vue'
 
-vi.mock('@/box/session', () => ({ getNativeApps: vi.fn(), openNativeApp: vi.fn(), hideNativeApps: vi.fn() }))
+vi.mock('@/box/session', () => ({ getNativeApps: vi.fn(), openNativeApp: vi.fn(), hideNativeApps: vi.fn(), lock: vi.fn(async () => {}) }))
 
 import { getNativeApps, hideNativeApps, openNativeApp } from '@/box/session'
 import { isNativeRunning, openedNatively, watchNativeApps } from '@/box/native-apps'
+import { checkIdle, markActive, secondsLeft } from '@/box/idle-lock'
 import { openApp, activateWin } from '@/desktop/windows'
 import { state } from '@/desktop/state'
 
@@ -16,7 +17,7 @@ describe('native apps', () => {
     vi.useFakeTimers()
     state.windows = []
     state.activeId = null
-    getNativeApps.mockResolvedValue([])
+    getNativeApps.mockResolvedValue({ apps: [], in_use: false })
     openNativeApp.mockReset().mockResolvedValue({})
     hideNativeApps.mockReset().mockResolvedValue([])
   })
@@ -45,5 +46,28 @@ describe('native apps', () => {
     activateWin('app:crm')
     await nextTick()
     expect(hideNativeApps).toHaveBeenCalled()
+  })
+
+  it('keeps the screen unlocked while an app is in use, and shows the warning once it is not', async () => {
+    state.preferences.autoLockMinutes = 5
+    markActive()
+    watchNativeApps()
+    getNativeApps.mockResolvedValue({ apps: [{ name: 'firefox', title: 'Firefox', running: true }], in_use: true })
+    openApp(FIREFOX)
+    await vi.advanceTimersByTimeAsync(6 * 60_000)
+    checkIdle()
+    expect(secondsLeft.value).toBe(null)
+
+    getNativeApps.mockResolvedValue({ apps: [{ name: 'firefox', title: 'Firefox', running: true }], in_use: false })
+    await vi.advanceTimersByTimeAsync(5 * 60_000 + 2_000)
+    checkIdle()
+    await nextTick()
+    expect(secondsLeft.value).toBeGreaterThan(0)
+    expect(hideNativeApps).toHaveBeenCalled()
+
+    openNativeApp.mockClear()
+    markActive()
+    await nextTick()
+    expect(openNativeApp).toHaveBeenCalledWith('firefox')
   })
 })

@@ -7,6 +7,7 @@ from flask import Blueprint, Response, current_app
 
 from box_gui.context import current_unlock, ok, quietly, service
 from box_gui.errors import BoxGUIError
+from box_gui.harbor import NO_DESKTOP_APPS
 
 PATH = "/box-api/native-apps"
 # The desktop opens an app with this prefix through Harbor, not in a window of its own.
@@ -41,7 +42,7 @@ def close_native_apps() -> None:
 
 @native_api.get("")
 def list_native_apps():
-    return ok(quietly(lambda: service("harbor").desktop_apps(_harbor_sid()), []))
+    return ok(quietly(lambda: service("harbor").desktop_apps(_harbor_sid()), NO_DESKTOP_APPS))
 
 
 @native_api.post("/<name>/open")

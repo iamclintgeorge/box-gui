@@ -15,6 +15,7 @@ from box_gui.http import cookie_from, request_json
 log = logging.getLogger(__name__)
 HARBOR_COOKIE = "harbor_sid"
 REUSE_SECONDS = 600
+NO_DESKTOP_APPS = {"apps": [], "in_use": False}
 
 
 class Harbor:
@@ -86,10 +87,11 @@ class Harbor:
             self._answered.add(key)
         return key in self._answered
 
-    def desktop_apps(self, harbor_sid: str) -> list[dict]:
-        """Programs Harbor can open on the box's own screen. An older Harbor has none."""
+    def desktop_apps(self, harbor_sid: str) -> dict:
+        """Programs Harbor can open on the box's own screen, and whether somebody is using that screen.
+        An older Harbor has none."""
         status, _headers, payload = self._call("GET", "/desktop/apps", harbor_sid)
-        return payload.get("data") or [] if status == 200 else []
+        return payload["data"] if status == 200 else NO_DESKTOP_APPS
 
     def open_desktop_app(self, harbor_sid: str, name: str) -> dict:
         path = f"/desktop/apps/{urllib.parse.quote(name, safe='')}/open"

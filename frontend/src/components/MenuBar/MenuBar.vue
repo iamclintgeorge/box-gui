@@ -5,6 +5,10 @@
 // items (dividers between groups); the Frappe system logo and the front app's logo+name are just the
 // two dropdowns' triggers. Keyboard-shortcut chips from the original are omitted.
 import FrappeMark from "@/box/FrappeMark.vue";
+import { openPanel, togglePanel } from "@/box/menu-panels";
+import { unreadCount } from "@/box/notifications";
+import ControlCentre from "@/box/ControlCentre.vue";
+import NotificationCentre from "@/box/NotificationCentre.vue";
 import { computed, onMounted } from "vue";
 import { Avatar } from "frappe-ui";
 import OSDropdown from "@/components/OSDropdown.vue";
@@ -149,12 +153,32 @@ const btnCls = (bold: boolean) => [btn, hoverCls.value, bold ? "font-bold" : "fo
 		<button
 			class="inline-flex h-6 w-7 cursor-pointer items-center justify-center rounded-5 border-none bg-transparent"
 			:class="iconHover"
-			title="Spotlight (⌘K)"
+			title="Search"
+			aria-label="Search"
 			@click="os.openPalette()"
 		>
-			<span class="lucide-search size-[15px]"></span>
+			<span class="lucide-search size-[15px]" aria-hidden="true"></span>
 		</button>
-		<span class="px-2 text-[12.5px] tabular-nums">{{ os.clockText.value }}</span>
+		<button
+			class="inline-flex h-6 w-7 cursor-pointer items-center justify-center rounded-5 border-none bg-transparent"
+			:class="iconHover"
+			title="Control Centre"
+			aria-label="Control Centre"
+			:aria-expanded="openPanel === 'control'"
+			@click="togglePanel('control')"
+		>
+			<span class="lucide-sliders-horizontal size-[15px]" aria-hidden="true"></span>
+		</button>
+		<button
+			class="inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-5 border-none bg-transparent px-2 text-[12.5px] tabular-nums"
+			:class="iconHover"
+			title="Calendar and notifications"
+			:aria-label="`${os.clockText.value}, ${unreadCount} unread notifications`"
+			:aria-expanded="openPanel === 'notifications'"
+			@click="togglePanel('notifications')"
+		>
+			<span v-if="unreadCount" class="size-1.5 rounded-full bg-surface-red-7"></span>{{ os.clockText.value }}
+		</button>
 		<button
 			class="ml-1 inline-flex cursor-pointer items-center rounded-full border-none bg-transparent p-0 transition hover:opacity-80"
 			title="Account settings"
@@ -163,6 +187,8 @@ const btnCls = (bold: boolean) => [btn, hoverCls.value, bold ? "font-bold" : "fo
 			<Avatar class="!size-6 !text-[10px]" :image="userImage" :label="userName" />
 		</button>
 	</div>
+	<ControlCentre v-if="openPanel === 'control'" />
+	<NotificationCentre v-else-if="openPanel === 'notifications'" />
 </template>
 
 <style scoped>

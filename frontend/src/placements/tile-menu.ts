@@ -27,6 +27,15 @@ export function tileMenuOptions(pin: ResolvedPlacement, hooks: TileMenuHooks = {
   return [...openItems(pin), ...renameItem(pin, hooks), ...iconItem(pin), removeItem(pin)]
 }
 
+// The menu for several selected desktop icons: only what makes sense for all of them.
+export function groupMenuOptions(pins: ResolvedPlacement[]): ContextMenuOption[] {
+  return [
+    { label: `Open ${pins.length} Items`, icon: 'lucide-app-window', onClick: () => pins.forEach((pin) => openRef(pin.ref)) },
+    { separator: true },
+    { label: `Remove ${pins.length} Items`, icon: 'lucide-trash-2', onClick: () => pins.forEach((pin) => void removeResolvedPlacement(pin)) },
+  ]
+}
+
 // "Rename" — a desktop-only management verb that starts the inline label edit. Present only when the
 // pin lives on the desktop AND the caller wired an `onRename` starter, so a dock tile (no visible
 // label) and a hookless caller both skip it. The label override itself persists via the shared

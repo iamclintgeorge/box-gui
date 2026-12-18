@@ -26,4 +26,14 @@ export const serializeColumns: any
 export const parseColumns: any
 export const getDefaultColumns: any
 
+// The record's activity and email, used by the form's Aspects.
+export const ActivityTimeline: any
+export const TimelineContainer: any
+export const RecordCommentItem: any
+export const useActivityTimeline: any
+export const CommentComposer: any
+export const compactToolbar: any
+export const EmailComposerHost: any
+export const openEmail: any
+
 export default whatever

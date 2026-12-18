@@ -19,13 +19,17 @@ describe('firstName', () => {
 })
 
 describe('greeting', () => {
+  it('follows the time of day', () => {
+    expect([4, 8, 12, 17].map((hour) => greeting(null, hour))).toEqual(['Good evening', 'Good morning', 'Good afternoon', 'Good evening'])
+  })
+
   it('addresses the session user by first name', () => {
-    expect(greeting('Faris Ansari')).toBe('Good afternoon, Faris')
+    expect(greeting('Faris Ansari', 14)).toBe('Good afternoon, Faris')
   })
 
   it('falls back to a neutral salutation when no user is known', () => {
-    expect(greeting()).toBe('Good afternoon')
-    expect(greeting(null)).toBe('Good afternoon')
-    expect(greeting('')).toBe('Good afternoon')
+    expect(greeting(null, 14)).toBe('Good afternoon')
+    expect(greeting(null, 14)).toBe('Good afternoon')
+    expect(greeting('', 14)).toBe('Good afternoon')
   })
 })

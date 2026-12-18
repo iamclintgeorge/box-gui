@@ -7,6 +7,7 @@
 // the Record indicator is a first-class SYNTHETIC column (ADR-0033) the host DECLARES via
 // `indicatorColumn` and `useListView` folds into the column state, mirroring Frappe Desk's
 // `type: "Status"` column (list_view.js). Shapes in ./types.
+import { plainText } from '@/data/plain-text'
 import { indicatorFor } from '@/indicators/indicator'
 import type { FrappeDoc, IndicatorSpec } from '@/types'
 import type { Cell, ListViewColumn, SyntheticColumn } from './types'
@@ -58,7 +59,7 @@ export function cellKind(row: FrappeDoc, column: ListViewColumn, ctx: CellContex
   }
 
   const value = row?.[column.key]
-  const display = value == null || value === '' ? '—' : String(value)
+  const display = plainText(value) || '—'
 
   if (column.primary || (ctx.titleField && column.key === ctx.titleField)) {
     return { kind: 'primary', display }

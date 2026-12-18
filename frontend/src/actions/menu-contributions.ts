@@ -15,10 +15,13 @@ import {
 } from './regions'
 import type { Action, Command, Invocation } from './types'
 import type { OsStore } from '@/types'
+import type { Direction } from '@/desktop/tiling'
+import { saveFrontForm } from '@/desktop/form-save'
 
 // The System menu's Theme submenu label — one shared string so the Actions that nest under it and
 // the selected-overlay that checkmarks the live option can never drift apart (like POSITION_SUBMENU).
 export const THEME_SUBMENU = 'Theme'
+export const TILE_SUBMENU = 'Tile'
 
 // The Theme option command per appearance value — the data half of the radio, shared by the
 // placements below and the appearance seam (@/appearance) that both SETS the theme (its run
@@ -76,16 +79,19 @@ function openActiveAppSettings({ os }: Invocation): void {
 }
 
 // Quit the front-most subject. A system window (the Finder, the per-user Settings) closes just
-// itself — it owns no fleet of app windows to drop. An app quits by dropping every window that
-// belongs to it and clearing focus/split. No-op on a bare desktop (nothing to quit).
+// itself — it owns no fleet of app windows to drop. No-op on a bare desktop (nothing to quit).
 function quitActiveApp({ os }: Invocation): void {
   const win = activeWindow(os)
   if (!win) return
   if (windowRole(win.id) !== 'app') { os.requestCloseWin(win.id); return }
-  const appId = surfaceAppId(win.surface)
-  os.state.windows = os.state.windows.filter((w) => surfaceAppId(w.surface) !== appId)
-  os.state.activeId = null
-  os.state.split = null
+  os.quitApp(surfaceAppId(win.surface))
+}
+
+function hideActiveApp({ os }: Invocation): void {
+  const win = activeWindow(os)
+  if (!win) return
+  if (windowRole(win.id) === 'system') os.minimizeWin(win.id)
+  else os.hideApp(surfaceAppId(win.surface))
 }
 
 // Show the front app's dashboard — only for an app window that actually has one (the eligibility
@@ -101,6 +107,20 @@ function showAsList({ os }: Invocation): void {
   if (!win || windowRole(win.id) !== 'app') return
   const doctype = os.defaultWorkspaceDoctypes(surfaceAppId(win.surface))[0]
   if (doctype) os.openList(win.id, doctype)
+}
+
+function tileActive(os: OsStore, direction: Direction): void {
+  if (!os.state.activeId) return
+  os.exitSplit()
+  os.tileStep(os.state.activeId, direction)
+}
+
+// To the desktop after this one, made if there is none, and follow the window there.
+function moveActiveToNextSpace(os: OsStore): void {
+  const id = os.state.activeId
+  if (!id) return
+  os.moveToSpace(id, os.state.space + 1)
+  os.activateWin(id)
 }
 
 // The OS's own menu run Handlers, keyed by the refs the Commands below cite. Every ref does
@@ -120,11 +140,22 @@ registerRunHandlers({
   'minimize-active': minimizeActive,
   'zoom-active': zoomActive,
   'quit-active-app': quitActiveApp,
+  'hide-active-app': hideActiveApp,
   'show-dashboard': showDashboard,
   'show-as-list': showAsList,
   'toggle-fullscreen': ({ os }) => os.toggleFullscreen(),
   'enter-split': ({ os }) => os.enterSplit(),
   'exit-split': ({ os }) => os.exitSplit(),
+  'tile-left': ({ os }) => tileActive(os, 'left'),
+  'tile-right': ({ os }) => tileActive(os, 'right'),
+  'tile-up': ({ os }) => tileActive(os, 'up'),
+  'tile-down': ({ os }) => tileActive(os, 'down'),
+  'toggle-overview': ({ os }) => os.toggleOverview(),
+  'next-desktop': ({ os }) => os.goToSpace(os.state.space + 1),
+  'previous-desktop': ({ os }) => os.goToSpace(os.state.space - 1),
+  'move-to-next-desktop': ({ os }) => moveActiveToNextSpace(os),
+  'save-form': () => saveFrontForm(),
+  'open-shortcuts': ({ os }) => { os.state.shortcutsOpen = true },
 })
 
 // ── the declarative half: one Command per verb, one Action placing it into its menu Region ──
@@ -134,6 +165,9 @@ registerRunHandlers({
 // a keyboard-only verb (the palette), even with no placement at all.
 const run = (id: string, title: string, ref: string, shortcut?: string): Command =>
   ({ id, sourceApp: 'frappe', title, handler: { kind: 'run', ref }, ...(shortcut ? { shortcut } : {}) })
+// A window verb's key works while typing in a form too: it types nothing.
+const runAlways = (id: string, title: string, ref: string, shortcut: string): Command =>
+  ({ ...run(id, title, ref, shortcut), allowInInput: true })
 
 // A `run` Command that also carries a leading icon — the icon-bearing submenu items (Theme options).
 const runIcon = (id: string, title: string, ref: string, icon: string): Command =>
@@ -143,12 +177,14 @@ export const MENUBAR_COMMANDS: Command[] = [
   // The command palette is keyboard-only (⌘K): a Command with a shortcut and NO Action placement —
   // reached by the Spotlight button, never a dropdown item (ADR-0039). Its shortcut still fires
   // because a placement-less verb is globally eligible (shortcuts.ts).
-  run('frappe.palette.open', 'Command palette', 'open-palette', 'mod+k'),
+  runAlways('frappe.palette.open', 'Command palette', 'open-palette', 'mod+k'),
+  // Keyboard-only as well: the form has its own Save button.
+  runAlways('frappe.form.save', 'Save the form', 'save-form', 'mod+s'),
   // system (the Frappe-logo menu): workspace + session verbs, plus whole-OS full screen — an
   // OS-wide toggle belongs in the OS menu, not the per-surface View menu (ADR-0039 rule 3). The
   // fullscreen pair is a live-state toggle (see suppressedToggleCommands).
   run('frappe.system.about', 'About this workspace', 'open-about'),
-  run('frappe.system.settings', 'Settings…', 'open-settings'),
+  runAlways('frappe.system.settings', 'Settings…', 'open-settings', 'mod+,'),
   run('frappe.system.wallpaper', 'Change wallpaper…', 'open-wallpaper'),
   run('frappe.system.enter-fullscreen', 'Enter full screen', 'toggle-fullscreen'),
   run('frappe.system.exit-fullscreen', 'Exit full screen', 'toggle-fullscreen'),
@@ -158,11 +194,14 @@ export const MENUBAR_COMMANDS: Command[] = [
   runIcon('frappe.system.theme-light', 'Light Mode', 'set-theme-light', ICON.sun),
   runIcon('frappe.system.theme-dark', 'Dark Mode', 'set-theme-dark', ICON.moon),
   runIcon('frappe.system.theme-system', 'System Default', 'set-theme-system', ICON.monitor),
-  run('frappe.system.logout', 'Lock Screen', 'logout'),
+  runAlways('frappe.system.logout', 'Lock Screen', 'logout', 'mod+shift+l'),
+  run('frappe.system.sleep', 'Sleep', 'power-sleep'),
+  run('frappe.system.restart', 'Restart…', 'power-restart'),
+  run('frappe.system.shutdown', 'Shut Down…', 'power-shutdown'),
   // app (the front app's own menu; `{app}` interpolates to its name at render time)
   run('frappe.app.settings', '{app} settings…', 'app-settings'),
-  run('frappe.app.hide', 'Hide {app}', 'minimize-active'),
-  run('frappe.app.quit', 'Quit {app}', 'quit-active-app'),
+  run('frappe.app.hide', 'Hide {app}', 'hide-active-app'),
+  runAlways('frappe.app.quit', 'Quit {app}', 'quit-active-app', 'alt+q'),
   // The OS owns NO File menu — File is a middle menu apps earn (ADR-0039 rule 2). The palette is
   // reached through the Spotlight ⌘K button, and the pin verbs live in Window (placement-verbs.ts).
   // view — per-surface verbs only (full screen moved to System, ADR-0039 rule 3)
@@ -171,13 +210,22 @@ export const MENUBAR_COMMANDS: Command[] = [
   // window — window management, including New/Close (moved out of File: they are window verbs, not
   // file verbs). enter/exit-split is a live-state toggle handled by the split state, not a pair here.
   run('frappe.window.new', 'New window', 'new-window', 'mod+n'),
-  run('frappe.window.close', 'Close window', 'close-active-window'),
-  run('frappe.window.minimize', 'Minimize', 'minimize-active'),
+  runAlways('frappe.window.close', 'Close window', 'close-active-window', 'alt+w'),
+  runAlways('frappe.window.minimize', 'Minimize', 'minimize-active', 'alt+m'),
   run('frappe.window.zoom', 'Zoom', 'zoom-active'),
   run('frappe.window.enter-split', 'Enter split view', 'enter-split'),
   run('frappe.window.exit-split', 'Exit split view', 'exit-split'),
+  runAlways('frappe.window.tile-left', 'Left', 'tile-left', 'mod+alt+arrowleft'),
+  runAlways('frappe.window.tile-right', 'Right', 'tile-right', 'mod+alt+arrowright'),
+  runAlways('frappe.window.tile-up', 'Up', 'tile-up', 'mod+alt+arrowup'),
+  runAlways('frappe.window.tile-down', 'Down', 'tile-down', 'mod+alt+arrowdown'),
+  runAlways('frappe.window.overview', 'Show all windows', 'toggle-overview', 'f3'),
+  runAlways('frappe.window.next-desktop', 'Next desktop', 'next-desktop', 'alt+shift+arrowright'),
+  runAlways('frappe.window.previous-desktop', 'Previous desktop', 'previous-desktop', 'alt+shift+arrowleft'),
+  run('frappe.window.move-to-desktop', 'Move to next desktop', 'move-to-next-desktop'),
   // help — a real destination (the Frappe docs), not a palette placeholder
   run('frappe.help.frappe', 'Frappe help', 'help-frappe'),
+  runAlways('frappe.help.shortcuts', 'Keyboard shortcuts', 'open-shortcuts', 'mod+/'),
 ]
 
 // Placement of each Command into its menu Region. `group` is the divider section the renderer
@@ -202,6 +250,9 @@ export const MENUBAR_ACTIONS: Action[] = [
   place('frappe.system.theme-dark', SYSTEM_REGION, 'e', 6, { submenu: THEME_SUBMENU }),
   place('frappe.system.theme-system', SYSTEM_REGION, 'e', 7, { submenu: THEME_SUBMENU }),
   place('frappe.system.logout', SYSTEM_REGION, 'e', 8),
+  place('frappe.system.sleep', SYSTEM_REGION, 'f', 9),
+  place('frappe.system.restart', SYSTEM_REGION, 'f', 10),
+  place('frappe.system.shutdown', SYSTEM_REGION, 'f', 11),
   place('frappe.app.settings', APP_REGION, 'a', 0),
   place('frappe.app.hide', APP_REGION, 'a', 1),
   place('frappe.app.quit', APP_REGION, 'b', 2),
@@ -215,7 +266,16 @@ export const MENUBAR_ACTIONS: Action[] = [
   place('frappe.window.zoom', WINDOW_REGION, 'b', 3),
   place('frappe.window.enter-split', WINDOW_REGION, 'd', 6),
   place('frappe.window.exit-split', WINDOW_REGION, 'd', 7),
-  place('frappe.help.frappe', HELP_REGION, 'a', 0),
+  place('frappe.window.tile-left', WINDOW_REGION, 'b', 4, { submenu: TILE_SUBMENU }),
+  place('frappe.window.tile-right', WINDOW_REGION, 'b', 5, { submenu: TILE_SUBMENU }),
+  place('frappe.window.tile-up', WINDOW_REGION, 'b', 6, { submenu: TILE_SUBMENU }),
+  place('frappe.window.tile-down', WINDOW_REGION, 'b', 7, { submenu: TILE_SUBMENU }),
+  place('frappe.window.overview', WINDOW_REGION, 'e', 8),
+  place('frappe.window.previous-desktop', WINDOW_REGION, 'e', 9),
+  place('frappe.window.next-desktop', WINDOW_REGION, 'e', 10),
+  place('frappe.window.move-to-desktop', WINDOW_REGION, 'e', 11),
+  place('frappe.help.shortcuts', HELP_REGION, 'a', 0),
+  place('frappe.help.frappe', HELP_REGION, 'a', 1),
 ]
 
 // The fullscreen menu item is a single toggle whose label flips with live OS state — modeled as a
@@ -227,4 +287,20 @@ export function suppressedToggleCommands(os: OsStore): Set<string> {
   return new Set([
     os.isFullscreen.value ? 'frappe.system.enter-fullscreen' : 'frappe.system.exit-fullscreen',
   ])
+}
+
+// The power verbs show only on a machine Box GUI may turn off.
+const POWER_COMMANDS = ['frappe.system.sleep', 'frappe.system.restart', 'frappe.system.shutdown']
+export const suppressedPowerCommands = (os: OsStore): Set<string> => new Set(os.state.canPower ? [] : POWER_COMMANDS)
+
+// Window verbs that could do nothing now: split needs two windows on screen, and a desktop verb needs a
+// desktop to go to or a window to move.
+export function suppressedWindowCommands(os: OsStore): Set<string> {
+  const dead = new Set<string>()
+  if (!os.state.split) dead.add('frappe.window.exit-split')
+  if (os.state.split || os.shownWindows().length < 2) dead.add('frappe.window.enter-split')
+  if (os.state.space === 0) dead.add('frappe.window.previous-desktop')
+  if (os.state.space === os.state.spaces - 1) dead.add('frappe.window.next-desktop')
+  if (!os.state.activeId) ['move-to-desktop', 'minimize', 'zoom', 'close', 'tile-left', 'tile-right', 'tile-up', 'tile-down'].forEach((verb) => dead.add(`frappe.window.${verb}`))
+  return dead
 }

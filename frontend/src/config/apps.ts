@@ -61,9 +61,10 @@ export function firstName(userName?: string | null): string {
   return (userName || '').trim().split(/\s+/)[0] || ''
 }
 
-export function greeting(userName?: string | null): string {
+export function greeting(userName?: string | null, hour = new Date().getHours()): string {
   const first = firstName(userName)
-  return first ? `Good afternoon, ${first}` : 'Good afternoon'
+  const time = hour < 5 || hour >= 17 ? 'Good evening' : hour < 12 ? 'Good morning' : 'Good afternoon'
+  return first ? `${time}, ${first}` : time
 }
 
 export function pill(theme?: string): Pill {

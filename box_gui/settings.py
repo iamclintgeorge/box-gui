@@ -25,6 +25,8 @@ class Settings:
     secret_path: str = "/var/lib/box-gui/secret"
     state_path: str = "/var/lib/box-gui/state.json"
     session_hours: int = 12
+    # Whether the desktop may shut the machine down and change its sound, network and screen.
+    host_controls: bool = False
 
     @classmethod
     def from_env(cls, environ: dict[str, str] | None = None) -> Settings:
@@ -42,4 +44,5 @@ class Settings:
             secret_path=read("SECRET_PATH", defaults.secret_path),
             state_path=read("STATE_PATH", defaults.state_path),
             session_hours=int(read("SESSION_HOURS", str(defaults.session_hours))),
+            host_controls=read("HOST_CONTROLS", "0") == "1",
         )

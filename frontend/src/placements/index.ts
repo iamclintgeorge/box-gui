@@ -9,6 +9,7 @@
 import { reactive } from 'vue'
 import { useRegistry, getMeta, listApplets, orderedWorkspaces } from '@/registry'
 import { callPost } from '@/data/api'
+import { rememberInverse } from './undo'
 import type { BootData, ResolvedPlacement, PlacementRegion, SurfaceRef, PlacementPosition } from '@/types'
 
 // The resolved list is reactive so a drag (#02) / reorder (#03) / add-remove (#04) optimistically
@@ -112,6 +113,8 @@ export interface OverrideDelta {
   ref: SurfaceRef
   position?: PlacementPosition | null
   hidden?: boolean
+  // Kept on a pin that comes back, so removing it again still hides it rather than deleting it.
+  inherited?: boolean
   // A personal rename (label override). Undefined leaves any prior label untouched; a value sets it.
   label?: string | null
 }
@@ -140,6 +143,7 @@ export function applyLocalOverride(delta: OverrideDelta): void {
       ref: delta.ref,
       position: delta.position ?? null,
       ...(delta.label !== undefined ? { label: delta.label } : {}),
+      ...(delta.inherited ? { inherited: true } : {}),
     })
   }
 }
@@ -148,6 +152,7 @@ export function applyLocalOverride(delta: OverrideDelta): void {
 // and reference cross the wire as JSON strings (the server stores them canonically). Fire-and-
 // forget on the write; a rejection logs and the next boot reconciles from the server resolver.
 export async function writePlacementOverride(delta: OverrideDelta): Promise<void> {
+  rememberInverse(inverseOf(delta))
   applyLocalOverride(delta)
   await callPost('box_gui.save_placement', {
     region: delta.region,
@@ -158,11 +163,23 @@ export async function writePlacementOverride(delta: OverrideDelta): Promise<void
   }).catch((error) => console.error('save_placement_override failed', error))
 }
 
+// What takes a write back: a new pin goes, and a pin that was there gets its place and name again.
+function inverseOf(delta: OverrideDelta): () => void {
+  const held = store.list.find((p) => sameIdentity(p, delta.region, delta.ref))
+  if (!held) return () => void removePlacementOverride(delta.region, delta.ref)
+  return putBack({ ...held })
+}
+function putBack(pin: ResolvedPlacement): () => void {
+  const { region, ref, position, label, inherited } = pin
+  return () => void writePlacementOverride({ region, ref, position: position ?? undefined, label: label ?? '', inherited })
+}
+
 // Clear the caller's own override delta for a (region, reference): drops the pin locally (its own
 // new pin disappears; an un-hidden inherited pin reconstitutes on the next boot) and deletes the
 // row server-side. The inverse of an Add/hide for a user's OWN pins.
 export async function removePlacementOverride(region: PlacementRegion, ref: SurfaceRef): Promise<void> {
   const i = store.list.findIndex((p) => sameIdentity(p, region, ref))
+  if (i >= 0) rememberInverse(putBack({ ...store.list[i] }))
   if (i >= 0) store.list.splice(i, 1)
   await callPost('box_gui.delete_placement', {
     region,

@@ -3,17 +3,21 @@
 // Workspaces group by app, Doctypes by workspace, the flat Locations (Applications/Recents) are one
 // heading-less section. Favorites is a read-only mirror/manager of the viewer's resolved desktop +
 // dock Placements. A tile behaves like a
-// desktop icon (issues #3/#5): a single click SELECTS it, a double-click OPENS it, Enter opens the
-// selected tile and Escape clears the selection, a right-click opens a context menu (Open + Add to
+// desktop icon (issues #3/#5): a single click SELECTS it (Cmd/Ctrl or Shift adds to the selection), a
+// drag over empty space selects with a marquee, a double-click OPENS it, Enter opens the selected tiles and Escape clears the selection, a right-click opens a context menu (Open + Add to
 // Desktop/Dock), and a drag-out onto the wallpaper creates a Placement (drag.ts →
 // writePlacementOverride). Favorites' remove clears the user's OWN pin.
-import { computed, watch } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { useOS } from '@/desktop'
+import { Marquee } from '@/desktop/marquee'
+import MarqueeBox from '@/components/MarqueeBox.vue'
 import { sectionsFor, filterSections, favoritePlacements, type Location, type FinderItem, type FinderSection } from './locations'
 import { startFinderDrag } from './drag'
-import { finderTileMenuOptions } from './tile-menu'
-import { selectFinderTile, clearFinderSelection, isFinderTileSelected, selectedFinderTile } from './selection'
-import { finderQuery, clearFinderQuery } from './search'
+import { finderGroupMenuOptions, finderTileMenuOptions } from './tile-menu'
+import { selectFinderTile, setFinderSelection, isFinderTileSelected, selectedFinderTiles } from './selection'
+import { finderQuery } from './search'
+import { onTileKeys } from './tile-keys'
+import { quickLook, recordOf } from '@/desktop/quick-look'
 import { placementView, placementKey, removeResolvedPlacement } from '@/placements'
 import OSContextMenu, { type ContextMenuOption } from '@/components/OSContextMenu.vue'
 import type { ResolvedPlacement } from '@/placements/types'
@@ -67,13 +71,6 @@ const favoritesEmpty = computed<string>(() => {
     : 'Nothing pinned yet. Drag an app or doctype onto the desktop to add it.'
 })
 
-// Switching Location drops any tile selection (like clicking away) and clears the search — the
-// highlighted tile is gone and each Location opens on a clean, unfiltered view.
-watch(() => props.location, () => {
-  clearFinderSelection()
-  clearFinderQuery()
-})
-
 // Open a tile (double-click): every tile opens through the one shared reference-open path (os.openRef)
 // the desktop and tile menu also use — a settings ref lands on the Settings window, the rest on a surface.
 function launch(item: FinderItem): void {
@@ -83,24 +80,54 @@ function launch(item: FinderItem): void {
 // The tile's right-click menu: Open + Add to Desktop/Dock (Remove when already pinned) — the same for
 // every tile, Settings included (it's a real pinnable reference now).
 function menuFor(item: FinderItem): ContextMenuOption[] {
-  return finderTileMenuOptions(item, os)
+  const group = tileGroup(item)
+  if (group.length > 1) return finderGroupMenuOptions(group, os)
+  const record = recordOf(item.ref)
+  const look = record ? [{ label: 'Quick Look', icon: 'lucide-eye', onClick: () => quickLook(record) }] : []
+  return [...look, ...finderTileMenuOptions(item, os)]
+}
+// A right-click outside the selection selects that tile first, as on the desktop.
+function onTileContextMenu(item: FinderItem): void {
+  if (!isFinderTileSelected(item.key)) selectFinderTile(item.key)
 }
 
-// Keyboard on a focused tile (Finder-style): Enter opens the selected tile, Escape drops the
-// selection. It fires on the focused tile button and stops propagation so the desktop's global
-// Enter/F2 (rename) and Escape handlers in App.vue never double-fire while the Finder is in use.
-function onTileKey(e: KeyboardEvent): void {
-  if (e.key === 'Enter') {
-    const key = selectedFinderTile()
-    const item = key ? allTiles.value.find((t) => t.key === key) : undefined
-    if (!item) return
-    e.preventDefault() // else the focused button also fires its own Enter-activation (a click)
-    e.stopPropagation()
-    launch(item)
-  } else if (e.key === 'Escape') {
-    e.stopPropagation()
-    clearFinderSelection()
-  }
+// The selected tiles that are on screen: a search may have hidden some of them.
+const selectedTiles = computed<FinderItem[]>(() => {
+  const keys = selectedFinderTiles()
+  return allTiles.value.filter((tile) => keys.includes(tile.key))
+})
+// What acting on this tile covers: the whole selection when it is part of it, with this tile first.
+function tileGroup(item: FinderItem): FinderItem[] {
+  if (!isFinderTileSelected(item.key)) return [item]
+  return [item, ...selectedTiles.value.filter((tile) => tile.key !== item.key)]
+}
+function onTileClick(item: FinderItem, e: MouseEvent): void {
+  selectFinderTile(item.key, { additive: e.metaKey || e.ctrlKey || e.shiftKey })
+}
+
+const body = ref<HTMLElement | null>(null)
+const marquee = new Marquee({
+  area: () => body.value,
+  itemAttribute: 'data-finder-tile',
+  selected: selectedFinderTiles,
+  select: setFinderSelection,
+  scrolls: true,
+})
+const marqueeBox = marquee.box
+onBeforeUnmount(() => marquee.stop())
+
+function onBodyPointerDown(e: PointerEvent): void {
+  if (props.location === 'Favorites' || (e.target as HTMLElement).closest('[data-finder-tile]')) return
+  marquee.begin(e)
+}
+
+// The keyboard, on a focused tile or, after a marquee, on the body itself.
+function onBodyKey(e: KeyboardEvent): void {
+  if (props.location === 'Favorites' || !body.value) return
+  onTileKeys(e, body.value, {
+    open: () => selectedTiles.value.forEach(launch),
+    look: () => { const record = selectedTiles.value.map((tile) => recordOf(tile.ref)).find(Boolean); if (record) quickLook(record) },
+  })
 }
 
 // Start a drag-out from a tile: hand its on-screen rect to the shared pointer loop, which on release
@@ -108,7 +135,7 @@ function onTileKey(e: KeyboardEvent): void {
 // a pinnable reference now, so any of them can drag out.
 function onTilePointerDown(item: FinderItem, e: PointerEvent): void {
   const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
-  startFinderDrag(item, rect, e)
+  startFinderDrag(tileGroup(item), rect, e)
 }
 
 const view = (p: ResolvedPlacement) => placementView(p)
@@ -119,7 +146,9 @@ const keyOf = placementKey
 </script>
 
 <template>
-  <div class="flex min-w-0 flex-1 flex-col overflow-auto px-[22px] py-5">
+  <div ref="body" tabindex="-1" class="relative flex min-w-0 flex-1 flex-col overflow-auto px-[22px] py-5 outline-none"
+    @pointerdown="onBodyPointerDown" @keydown="onBodyKey">
+    <MarqueeBox :box="marqueeBox" />
     <!-- Empty tile Location: no search matches, or Recents before any record is opened. -->
     <div v-if="emptyMessage" class="py-8 text-center text-[12.5px] text-ink-gray-5">
       {{ emptyMessage }}
@@ -127,25 +156,25 @@ const keyOf = placementKey
 
     <!-- Applications / Workspaces / Doctypes / Recents — titled sections of a draggable tile grid.
          Grouped Locations (Workspaces by app, Doctypes by workspace) draw a heading per section; the
-         flat ones are one heading-less section. A click on empty space clears the selection (like
-         clicking the Finder background); .self so a click on a tile doesn't. -->
-    <div v-else-if="location !== 'Favorites'" class="flex flex-col gap-4" @click.self="clearFinderSelection()">
-      <div v-for="(section, si) in sections" :key="section.label || si" class="flex flex-col gap-1.5"
-        @click.self="clearFinderSelection()">
-        <div v-if="section.label" class="px-0.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-gray-5">
+         flat ones are one heading-less section. -->
+    <div v-else-if="location !== 'Favorites'" class="flex flex-col gap-4">
+      <div v-for="(section, si) in sections" :key="section.label || si" class="flex flex-col gap-1.5">
+        <div v-if="section.label" class="px-0.5 text-[11px] font-semibold tracking-[0.02em] text-ink-gray-5">
           {{ section.label }}
         </div>
-        <div class="grid grid-cols-[repeat(auto-fill,minmax(96px,1fr))] gap-1" @click.self="clearFinderSelection()">
+        <div class="grid grid-cols-[repeat(auto-fill,minmax(96px,1fr))] gap-1">
           <OSContextMenu v-for="item in section.items" :key="item.key" :options="menuFor(item)">
             <button
+              :data-finder-tile="item.key"
+              :aria-pressed="isFinderTileSelected(item.key)"
               :class="[
-                'flex cursor-grab flex-col items-center gap-[7px] rounded-6 border-none px-1 py-2.5 active:cursor-grabbing',
+                'flex cursor-grab flex-col items-center gap-[7px] rounded-6 border-none outline-none px-1 py-2.5 active:cursor-grabbing',
                 isFinderTileSelected(item.key) ? 'bg-surface-gray-3' : 'bg-transparent hover:bg-surface-gray-2',
               ]"
               @pointerdown="onTilePointerDown(item, $event)"
-              @click="selectFinderTile(item.key)"
-              @dblclick="launch(item)"
-              @keydown="onTileKey">
+              @click="onTileClick(item, $event)"
+              @contextmenu="onTileContextMenu(item)"
+              @dblclick="launch(item)">
               <img v-if="item.logo" :src="item.logo" :alt="item.label" class="h-[44px] w-[44px] rounded-[11px] object-contain shadow-[var(--shadow-sm)]" />
               <span v-else class="inline-flex h-[44px] w-[44px] items-center justify-center rounded-[11px] border border-outline-gray-2 bg-surface-base text-ink-gray-6 shadow-[var(--shadow-sm)]">
                 <span :class="item.icon" class="size-[21px]"></span>
@@ -168,7 +197,7 @@ const keyOf = placementKey
           <span :class="view(p).icon" class="size-[14px]"></span>
         </span>
         <span class="min-w-0 flex-1 truncate text-[12.5px] text-ink-gray-8">{{ view(p).label }}</span>
-        <span class="flex-shrink-0 rounded-5 bg-surface-gray-3 px-1.5 py-0.5 text-[10.5px] uppercase text-ink-gray-5">{{ p.region }}</span>
+        <span class="flex-shrink-0 rounded-5 bg-surface-gray-3 px-1.5 py-0.5 text-2xs capitalize text-ink-gray-5">{{ p.region }}</span>
         <button class="flex-shrink-0 cursor-pointer rounded-5 border-none bg-transparent p-1 text-ink-gray-5 opacity-0 hover:!bg-surface-gray-4 hover:text-ink-gray-8 group-hover:opacity-100"
           title="Remove from your view" @click="removeFavorite(p)">
           <span class="lucide-x size-[14px]"></span>

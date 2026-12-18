@@ -67,6 +67,17 @@ export function recordRecent(doctype: string, name: string): void {
   )
 }
 
+// Drop a record from Recents because it was deleted, here and on the box.
+export function forgetRecent(doctype: string, name: string): void {
+  const ref: SurfaceRef = { doctype, name, view: 'form' }
+  const key = refKey(ref)
+  clearTimeout(timers.get(key))
+  timers.delete(key)
+  if (!store.list.some((recent) => refKey(recent.ref) === key)) return
+  store.list = store.list.filter((recent) => refKey(recent.ref) !== key)
+  callPost('box_gui.forget_recent', { surface_ref: JSON.stringify(ref) }).catch((error) => console.error('forget_recent failed', error))
+}
+
 // Move a reference to the front of the local list as the server would on the next boot: drop any
 // existing row for it (dedup by reference, newest wins), unshift, trim to the cap.
 function bumpLocal(ref: SurfaceRef): void {
