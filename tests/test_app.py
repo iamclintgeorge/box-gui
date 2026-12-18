@@ -3,7 +3,9 @@ import json
 import tempfile
 from pathlib import Path
 
+from box_gui import __version__
 from box_gui.app import create_app
+from box_gui.app_icons import AppIcons
 from box_gui.auth import SESSION_COOKIE, LoginResult, SessionSigner
 from box_gui.errors import BoxGUIError
 from box_gui.proxy import Upstream
@@ -17,11 +19,15 @@ from tests.site_data import CARD_LINKS, CARDS, DESK_PAGE, DOCTYPES
 class FakeLogin:
     def __init__(self):
         self.revoked = []
+        self.signed_in = True
 
     def verify(self, password, otp=""):
         if password == "right":
             return LoginResult(authenticated=True, pilot_sid="pilot-1")
         return LoginResult(authenticated=False)
+
+    def is_signed_in(self, sid):
+        return self.signed_in
 
     def revoke(self, sid):
         self.revoked.append(sid)
@@ -38,9 +44,15 @@ class FakePilot:
     def sites(self, pilot_sid):
         return [{"name": "mysite1", "apps": ["frappe"]}, {"name": "other", "apps": ["frappe"]}]
 
+    def version(self, pilot_sid):
+        return "v1.0.0"
+
 
 class FakeHarbor:
     def login(self, password):
+        raise BoxGUIError("service_unavailable", "Harbor is down.", 503)
+
+    def version(self, sid):
         raise BoxGUIError("service_unavailable", "Harbor is down.", 503)
 
 
@@ -103,6 +115,7 @@ def make(site="mysite1", proxy=None, harbor=None):
         "proxy": proxy or FakeProxy(),
         "state": State(str(folder / "state.json"), site),
         "wallpapers": Wallpapers(folder / "photos", folder / "uploads"),
+        "app_icons": AppIcons(folder / "app-icons"),
         "background": lambda task: None,
     }
     app = create_app(Settings(), services)
@@ -339,3 +352,73 @@ def test_harbor_logos_are_served_as_images_only():
     logo = client.get("/box-api/harbor-logo/n8n")
     assert (logo.data, logo.headers["Content-Security-Policy"]) == (b"jpg", "sandbox")
     assert client.get("/box-api/harbor-logo/odd").status_code == 404
+
+
+CHANGES = "/box-api/changes?version="
+
+
+def test_the_open_desktop_locks_when_pilot_ends_the_session():
+    client, services = unlocked()
+    assert client.get(CHANGES).status_code == 200
+    services["login"].signed_in = False
+    response = client.get(CHANGES)
+    assert (response.status_code, response.get_json()["error"]["code"]) == (401, "locked")
+    assert client.get("/box-api/session").get_json()["data"]["unlocked"] is False
+
+
+class SignedOutProxy(FakeProxy):
+    """The site ended session `site-1`. Its login page answers 200 to a guest, as Frappe's does."""
+
+    def forward(self, site, sid, method, path, headers, body):
+        if sid == "site-1" and "get_logged_user" in path:
+            return Upstream(403, [], b"{}")
+        if path.startswith("/login"):
+            self.login_sid = sid
+        return super().forward(site, sid, method, path, headers, body)
+
+
+def test_a_window_sent_to_the_sites_login_page_is_signed_in_again():
+    proxy = SignedOutProxy()
+    client, _services = unlocked(proxy=proxy)
+    assert client.get("/login?redirect-to=/g").status_code == 200
+    assert proxy.login_sid == "site-2"
+
+
+def test_versions_leave_out_a_part_that_is_down():
+    client, _services = unlocked()
+    assert client.get("/box-api/versions").get_json()["data"] == [
+        {"name": "Box GUI", "version": __version__},
+        {"name": "Pilot", "version": "v1.0.0"},
+        {"name": "Harbor", "version": None},
+    ]
+
+
+SET_ICON = "/api/method/box_gui.set_app_icon"
+PNG = base64.b64encode(b"\x89PNG\r\n\x1a\ndata").decode()
+
+
+def app_payload(client, app):
+    rows = client.get(BOOT).get_json()["message"]["registry"]["contributions"]
+    return next(row["payload"] for row in rows if row["type"] == "app" and row["name"] == app)
+
+
+def test_an_app_gets_its_own_icon_and_the_original_back():
+    client, services = unlocked()
+    original = app_payload(client, "frappe")
+    first = client.post(SET_ICON, json={"app": "frappe", "image": PNG}).get_json()["message"]["logo"]
+    second = client.post(SET_ICON, json={"app": "frappe", "image": PNG}).get_json()["message"]["logo"]
+    shown = app_payload(client, "frappe")
+    assert (shown["logo"], shown["defaultLogo"]) == (second, original["logo"])
+    assert client.get(second).data.startswith(b"\x89PNG")
+    assert client.get(first).status_code == 404
+    client.post(SET_ICON, json={"app": "frappe"})
+    assert app_payload(client, "frappe") == original
+    assert list(services["app_icons"].folder.iterdir()) == []
+
+
+def test_icons_are_png_images_of_apps_on_the_desktop():
+    client, _services = unlocked()
+    svg = base64.b64encode(b"<svg>").decode()
+    assert client.post(SET_ICON, json={"app": "frappe", "image": svg}).status_code == 400
+    assert client.post(SET_ICON, json={"app": "nope", "image": PNG}).status_code == 404
+    assert client.post(SET_ICON, data={"app": "frappe"}).status_code == 415

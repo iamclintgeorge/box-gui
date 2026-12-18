@@ -25,7 +25,7 @@ It is only for the person at the box. Everyone else keeps using `frappe.local`, 
 - **Harbor's apps**: self-hosted apps running in Harbor appear beside your Frappe apps
 - **One unlock**: the Pilot admin password unlocks the desktop and signs you in to Pilot and Harbor
 - **Always up to date**: apps you install or remove join or leave the open desktop without a reload
-- **Make it yours**: wallpapers, icon positions and recent items are saved on the box
+- **Make it yours**: wallpapers, app icons (right-click ▸ Set App Icon), icon positions and recent items are saved on the box
 
 ## Requirements
 
@@ -67,7 +67,7 @@ Box GUI reads its settings from environment variables:
 | `BOX_GUI_SITE_API_URL` | `http://127.0.0.1:8000` | The bench's web server |
 | `BOX_GUI_HARBOR_API_URL` | `http://127.0.0.1:7100` | Harbor's API |
 | `BOX_GUI_SITE` | (none) | The default site, until you choose one in Settings ▸ Site |
-| `BOX_GUI_STATE_PATH` | `/var/lib/box-gui/state.json` | The default site, icons, recents and wallpaper. Uploaded wallpapers go in a folder beside it |
+| `BOX_GUI_STATE_PATH` | `/var/lib/box-gui/state.json` | The default site, icons, recents and wallpaper. Uploaded wallpapers and app icons go in folders beside it |
 | `BOX_GUI_SECRET_PATH` | `/var/lib/box-gui/secret` | The session signing key, created on first start |
 | `BOX_GUI_SESSION_HOURS` | `12` | How long an unlock lasts |
 | `BOX_GUI_PILOT_URL`, `BOX_GUI_HARBOR_URL` | (derived) | The address of the Pilot or Harbor window, for development without the box's nginx |
@@ -90,6 +90,7 @@ windows frame: pilot.box.localhost, harbor.box.localhost, <app>.apps.box.localho
 - **Desk is the source of truth.** Box GUI reads apps, sidebars and permissions from Desk's own page, and uses the same APIs as Desk for lists and forms. See [ADR 0044](frontend/docs/adr/0044-box-gui-reads-desk-itself.md).
 - **The site's session stays on the server.** Box GUI passes requests to the site and keeps the session ID out of the browser.
 - **Locking** ends the Pilot session. Sessions are held only in memory, so restarting Box GUI also locks it.
+- **Never stuck.** The box's screen has no reload button, so the open desktop goes to the lock screen by itself when its session ends: it expired, Box GUI restarted, or Pilot signed out. A site session that ends is renewed without asking.
 - **Opening fast.** The desktop starts from the last copy of its data, then checks for changes every 10 seconds and whenever the window gets focus.
 - **Harbor's apps** appear once they have a hostname or answer on their first published port.
 

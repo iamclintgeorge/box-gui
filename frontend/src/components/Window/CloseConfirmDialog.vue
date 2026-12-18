@@ -19,8 +19,8 @@ const open = computed({
 </script>
 
 <template>
-	<Dialog v-model="open" :options="{ title: 'Discard unsaved changes?', size: 'sm' }">
-		<template #body-content>
+	<Dialog v-model:open="open" title="Discard unsaved changes?" size="sm">
+		<template #default>
 			<p class="text-p-base text-ink-gray-7">
 				This window has changes you haven’t saved. If you close it, those changes will be lost.
 			</p>

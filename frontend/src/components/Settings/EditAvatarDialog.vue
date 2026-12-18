@@ -27,8 +27,8 @@ async function setAvatar(fileUrl = ''): Promise<void> {
 </script>
 
 <template>
-  <Dialog v-model="open" :options="{ title: 'Account photo', size: 'sm' }">
-    <template #body-content>
+  <Dialog v-model:open="open" title="Account photo" size="sm">
+    <template #default>
       <div class="flex flex-col items-center gap-4 py-1">
         <Avatar class="!size-24" :image="state.doc?.user_image" :label="fullName" />
         <div class="flex items-center gap-2">

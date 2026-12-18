@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import json
 
+from box_gui.app_icons import with_icons
 from box_gui.desk_cache import Desk
 from box_gui.placements import arrange, default_placements
 from box_gui.site_desk.apps import app_contributions, framed_window
@@ -24,6 +25,7 @@ def build_boot(desk: Desk, system_apps: list[dict], state: State, site: str, wal
     ]
     contributions += [row for index, app in enumerate(framed) for row in contributions_for(app, index)]
     site_apps = site_desk.apps if site_desk else [app["id"] for app in framed]
+    contributions += site_desk.contributions if site_desk else []
     apps = {app["id"] for app in box_apps} | set(site_apps)
     readable = site_desk.readable if site_desk else frozenset()
 
@@ -35,7 +37,7 @@ def build_boot(desk: Desk, system_apps: list[dict], state: State, site: str, wal
         **(site_desk.details if site_desk else NO_SITE),
         "registry": {
             "schemaVersion": 1,
-            "contributions": contributions + (site_desk.contributions if site_desk else []),
+            "contributions": with_icons(contributions, state.app_icons),
         },
         "permissions": site_desk.permissions if site_desk else {},
         "workspaces": site_desk.workspaces if site_desk else {},

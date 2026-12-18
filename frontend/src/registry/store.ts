@@ -50,6 +50,18 @@ export function refreshRegistry(boot: BootData): void {
   current.value = after
 }
 
+// Change how one app looks while the desktop is open (its icon), before the next boot data says so.
+export function patchApp(id: string, changes: Partial<AppDef>): void {
+  const before = ensureIndex()
+  if (!before.appById[id]) return
+  const app = { ...before.appById[id], ...changes }
+  current.value = {
+    ...before,
+    apps: before.apps.map((each) => (each.id === id ? app : each)),
+    appById: { ...before.appById, [id]: app },
+  }
+}
+
 // Lazily seed from config when initRegistry hasn't run (unit tests, pre-boot reads),
 // so the seam stays synchronous without a boot dependency.
 function ensureIndex(): RegistryIndex {

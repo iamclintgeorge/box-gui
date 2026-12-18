@@ -1,18 +1,18 @@
 // Session-level exits from the desktop. In Box GUI the desktop's own session is the lock screen's
-// (src/box/session.ts): logging out locks the screen, and a site session the server dropped sends
-// the page back through the lock check rather than to a site's login page.
-import { lock } from '@/box/session'
+// (src/box/session.ts): logging out locks the screen, and an unlock that ended leads to the lock
+// screen rather than to a site's login page.
+import { checkUnlocked, lock } from '@/box/session'
+import { dirtyWindows } from '@/desktop/working-state'
 
 export async function logout(): Promise<void> {
-  await lock()
+  if (confirmDiscard('Lock the screen')) await lock()
 }
 
-// Involuntary exit: requests started failing as Guest. Reload once: Box GUI either still holds the
-// sessions (and the desktop comes back) or shows the lock screen. Guarded so a burst of failing
-// requests reloads once.
-let leaving = false
-export function redirectToLogin(): void {
-  if (leaving) return
-  leaving = true
-  window.location.reload()
+// Asked before the session ends: afterwards the drafts can't be saved anyway.
+export function confirmDiscard(action: string): boolean {
+  return !dirtyWindows().length || window.confirm(`${action} and discard your unsaved changes?`)
 }
+
+// Involuntary exit: a request was refused as signed out. Box GUI renews a site's session by itself,
+// so only an ended unlock needs the lock screen; for anything else a reload would change nothing.
+export const redirectToLogin = checkUnlocked

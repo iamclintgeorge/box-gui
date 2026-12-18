@@ -24,8 +24,8 @@ function goFullscreen() {
 </script>
 
 <template>
-	<Dialog v-model="open" :options="{ title: 'Enter full screen?', size: 'sm' }">
-		<template #body-content>
+	<Dialog v-model:open="open" title="Enter full screen?" size="sm">
+		<template #default>
 			<p class="text-p-base text-ink-gray-7">
 				Hide the browser bar for an edge-to-edge desktop. Press Esc anytime to bring it back.
 			</p>

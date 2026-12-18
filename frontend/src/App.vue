@@ -17,7 +17,9 @@ import { tileMenuOptions } from "@/placements/tile-menu";
 import type { SurfaceRef, ResolvedPlacement } from "@/types";
 import { dirtyWindows } from "@/desktop/working-state";
 import AppIconTile from "./components/AppIconTile.vue";
+import AppIconDialog from "./box/AppIconDialog.vue";
 import AppSwitcher from "./box/AppSwitcher.vue";
+import { isReloading } from "./box/reload";
 import SnapPreview from "./components/SnapPreview.vue";
 import { MenuBar } from "./components/MenuBar";
 import { Dock } from "./components/Dock";
@@ -252,7 +254,7 @@ const up = () => os.onPointerUp();
 // Reload / tab-close guard (ADR-0029): stay silent unless a window holds an unsaved ephemeral
 // draft, then trip the browser's native confirm. Durable state is already on disk, so it's safe.
 function onBeforeUnload(e: BeforeUnloadEvent) {
-	if (!dirtyWindows().length) return;
+	if (isReloading() || !dirtyWindows().length) return;
 	e.preventDefault();
 	e.returnValue = "";
 }
@@ -355,6 +357,7 @@ onBeforeUnmount(() => {
 		<AppSwitcher />
 		<CloseConfirmDialog />
 		<AboutDialog />
+		<AppIconDialog />
 		<FullscreenPrompt />
 		<ToastProvider />
 		<div id="os-popover-layer" class="absolute z-[94000]"></div>

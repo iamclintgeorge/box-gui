@@ -27,6 +27,15 @@ def current_unlock() -> Unlock | None:
     return service("vault").get(key) if key is not None else None
 
 
+def end_unlock() -> Unlock | None:
+    """Forget the sessions this request's cookie points at: the desktop is locked from here on."""
+    return service("vault").pop(service("sessions").key_of(request.cookies.get(SESSION_COOKIE)))
+
+
+def locked() -> BoxGUIError:
+    return BoxGUIError("locked", "Unlock Frappe Box to continue.", 401)
+
+
 def ok(data: object, status: int = 200):
     return jsonify({"data": data}), status
 
@@ -57,6 +66,13 @@ def send_to_site(
             return upstream
         dropped = sid
     return upstream
+
+
+def renew_site_session(site: str, unlock: Unlock) -> None:
+    """Open a new session on the site if it ended the one Box GUI holds."""
+    sid = quietly(lambda: service("site_sessions").get(site, unlock.pilot_sid), None)
+    if sid and not _is_signed_in(site, sid):
+        quietly(lambda: service("site_sessions").get(site, unlock.pilot_sid, dropped=sid), None)
 
 
 def _is_signed_in(site: str, sid: str) -> bool:
