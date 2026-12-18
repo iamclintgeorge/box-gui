@@ -10,6 +10,7 @@ from __future__ import annotations
 from box_gui.settings import Settings
 
 ENTER_PATH = "/box-api/enter/"
+HARBOR_LOGO_PATH = "/box-api/harbor-logo/"
 
 
 def window_url(settings: Settings, name: str) -> str:
@@ -29,16 +30,22 @@ def system_apps(settings: Settings) -> list[dict]:
 
 
 def harbor_apps(settings: Settings, deployments: list[dict]) -> list[dict]:
-    """One window per Harbor app that serves a web page, under `<app>.apps.<domain>`."""
+    """One window per Harbor app that serves a web page, at `<app>.apps.<domain>`: through nginx when
+    Harbor gave it a name, otherwise straight to the port it publishes."""
     return [
         _app(
             f"box-app-{app['name']}",
             app["name"],
-            f"http://{app['name']}.apps.{settings.domain}/",
+            f"http://{app['name']}.apps.{settings.domain}{_port(app)}/",
+            logo=f"{HARBOR_LOGO_PATH}{app['catalog_app']}" if app.get("catalog_app") else "",
             icon="lucide-box",
         )
         for app in deployments
     ]
+
+
+def _port(app: dict) -> str:
+    return "" if app.get("proxy_port") else f":{app['ports'][0]}"
 
 
 def framed_site_apps(apps: list[dict]) -> list[dict]:

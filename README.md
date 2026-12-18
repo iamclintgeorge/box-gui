@@ -18,6 +18,7 @@ windows frame: pilot.box.localhost, harbor.box.localhost, <app>.apps.box.localho
 - **The default site's apps** appear directly in the dock and on the desktop. Change the site in Settings ▸ Site. With the `frappe_os` app installed on the site they open as native windows (sidebar, lists, forms); without it they open as framed web pages.
 - **Passing through to the site.** The desktop calls the site at Box GUI's own address. The site's session (`sid`) stays on the server; its other cookies reach the browser, because apps with their own frontend read them. Socket.IO is not passed through, so there are no live updates yet.
 - **Lock screen.** The Pilot admin password unlocks Box GUI, which signs in to Pilot and Harbor and keeps those sessions in memory. Locking signs out of everything. Restarting Box GUI locks it.
+- **Harbor's apps.** A running app appears once it has a name in nginx or answers HTTP on its first published port. Its window opens `http://<app>.apps.box.localhost`, with that port when it has no name.
 - **Pilot and Harbor open signed in.** `/box-api/enter/<name>` redirects to `/_box-sign-in/<name>` on that app's own name with a one-time ticket; Box GUI sets the app's cookie there and moves on to the app. The box's nginx must therefore send `/_box-sign-in/` on `pilot.box.localhost` and `harbor.box.localhost` to Box GUI.
 - **Icons.** Moving or removing Pilot's, Harbor's or a Harbor app's icon is saved by Box GUI; the site saves its own apps' icons.
 

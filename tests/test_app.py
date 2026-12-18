@@ -46,6 +46,20 @@ class FakeHarbor:
         raise BoxGUIError("service_unavailable", "Harbor is down.", 503)
 
 
+class RunningHarbor:
+    def __init__(self):
+        self.apps = []
+
+    def login(self, password):
+        return "harbor-1"
+
+    def web_apps(self, sid):
+        return self.apps
+
+    def logo(self, sid, app_id):
+        return {"n8n": ("image/jpeg", b"jpg"), "odd": ("text/html", b"<script>")}.get(app_id)
+
+
 class FakeProxy:
     """Answers like the site: the boot method returns boot data; `site-1` expires when asked."""
 
@@ -93,14 +107,14 @@ class FakeState:
         self.pins.pop(f"{region}:{app_id}", None)
 
 
-def make(site="mysite1", proxy=None):
+def make(site="mysite1", proxy=None, harbor=None):
     services = {
         "login": FakeLogin(),
         "sessions": SessionSigner("key", 3600),
         "vault": Vault(),
         "pilot": FakePilot(),
         "sites": FakeSites(),
-        "harbor": FakeHarbor(),
+        "harbor": harbor or FakeHarbor(),
         "proxy": proxy or FakeProxy(),
         "state": FakeState(site),
     }
@@ -108,8 +122,8 @@ def make(site="mysite1", proxy=None):
     return app.test_client(), services
 
 
-def unlocked(site="mysite1", proxy=None):
-    client, services = make(site, proxy)
+def unlocked(site="mysite1", proxy=None, harbor=None):
+    client, services = make(site, proxy, harbor)
     client.post("/box-api/session", json={"password": "right"})
     return client, services
 
@@ -277,3 +291,10 @@ def test_windows_need_an_unlocked_screen():
 def test_harbors_own_page_opens_when_there_is_no_session_for_it():
     client, _services = unlocked()
     assert client.get("/box-api/enter/harbor").headers["Location"] == "http://harbor.box.localhost/"
+
+
+def test_harbor_logos_are_served_as_images_only():
+    client, _services = unlocked(harbor=RunningHarbor())
+    logo = client.get("/box-api/harbor-logo/n8n")
+    assert (logo.data, logo.headers["Content-Security-Policy"]) == (b"jpg", "sandbox")
+    assert client.get("/box-api/harbor-logo/odd").status_code == 404
