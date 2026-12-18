@@ -5,7 +5,7 @@
 // (label/icon) is `placementView` (placements), and the running/window state is the store's.
 import { isAppRef } from '@/surface'
 import { placementKey } from '@/placements'
-import type { ResolvedPlacement } from '@/types'
+import type { ResolvedPlacement, SurfaceRef } from '@/types'
 
 // A pinned bare-app reference ({app}) "covers" a running app of that id, so it isn't ALSO shown
 // as a transient item. A non-app dock pin (a doctype/applet pin) covers nothing — its app may
@@ -70,21 +70,24 @@ export function insertionIndex(cursor: number, midpoints: number[]): number {
   return i
 }
 
-// Deltas to insert a NEW pin at `index` in the ordered dock: the new pin's order plus the re-order
-// of every existing pin that shifts, kept contiguous 0..n (like reorderDeltas) so the row re-sorts
-// live. An incoming Finder/desktop add reads this to drop at the previewed slot, not always the end.
-export function dockInsertPlan(
+// Deltas to drop references into the ordered dock at `index`, side by side: the order of each one and
+// of every pin that shifts, kept contiguous 0..n (like reorderDeltas) so the row re-sorts live. A
+// reference that is already in the dock moves there instead of appearing twice.
+export function dockInsertDeltas(
   dock: ResolvedPlacement[],
+  refs: SurfaceRef[],
   index: number,
-): { newOrder: number; moved: { placement: ResolvedPlacement; order: number }[] } {
+): { ref: SurfaceRef; order: number }[] {
+  const keyOf = (ref: SurfaceRef) => placementKey({ region: 'dock', ref })
+  const dropped = new Set(refs.map(keyOf))
   const ordered = orderedDockPins(dock)
-  const at = Math.max(0, Math.min(index, ordered.length))
-  const moved: { placement: ResolvedPlacement; order: number }[] = []
-  ordered.forEach((placement, p) => {
-    const order = p < at ? p : p + 1
-    if ((placement.position?.order ?? -1) !== order) moved.push({ placement, order })
-  })
-  return { newOrder: at, moved }
+  const stays = (pin: ResolvedPlacement) => !dropped.has(keyOf(pin.ref))
+  const before = ordered.slice(0, Math.max(0, index)).filter(stays)
+  const after = ordered.slice(Math.max(0, index)).filter(stays)
+  const current = new Map(ordered.map((pin) => [keyOf(pin.ref), pin.position?.order]))
+  return [...before.map((pin) => pin.ref), ...refs, ...after.map((pin) => pin.ref)]
+    .map((ref, order) => ({ ref, order }))
+    .filter(({ ref, order }) => current.get(keyOf(ref)) !== order)
 }
 
 // Recompute every pin's `order` for a reordered list (the dragged pin moved to `toIndex`): the

@@ -5,7 +5,7 @@
 // transient item; (3) a reorder yields the per-pin `order` deltas the User-layer write persists;
 // (4) a fresh user's dock reproduces the App-default dock baseline (whatever the server ships).
 import { afterEach, describe, expect, it } from 'vitest'
-import { orderedDockPins, transientAppIds, reorderDeltas, nextDockOrder, isPointOutside, insertionIndex, dockInsertPlan } from '../src/desktop/dock-model'
+import { orderedDockPins, transientAppIds, reorderDeltas, nextDockOrder, isPointOutside, insertionIndex, dockInsertDeltas } from '../src/desktop/dock-model'
 import { placementKey, initPlacements, usePlacements } from '../src/placements'
 
 const dock = (ref, order) => ({ region: 'dock', ref, position: order === undefined ? null : { order } })
@@ -86,35 +86,26 @@ describe('insertionIndex — the slot a drop at `cursor` lands in', () => {
   })
 })
 
-describe('dockInsertPlan — inserting a new pin at an index shifts the tail', () => {
+describe('dockInsertDeltas — dropping references at an index shifts the tail', () => {
   const pins = [dock({ app: 'frappe' }, 0), dock({ app: 'erpnext' }, 1), dock({ app: 'crm' }, 2)]
+  const drop = (apps, index) => dockInsertDeltas(pins, apps.map((app) => ({ app })), index).map((d) => [d.ref.app, d.order])
 
-  it('insert at 0 shifts everything +1 and the new pin takes order 0', () => {
-    const plan = dockInsertPlan(pins, 0)
-    expect(plan.newOrder).toBe(0)
-    expect(plan.moved.map((d) => [d.placement.ref.app, d.order])).toEqual([
-      ['frappe', 1], ['erpnext', 2], ['crm', 3],
-    ])
+  it('insert at 0 shifts everything', () => {
+    expect(drop(['hr'], 0)).toEqual([['hr', 0], ['frappe', 1], ['erpnext', 2], ['crm', 3]])
   })
 
-  it('insert at end adds no shifts and newOrder === length', () => {
-    const plan = dockInsertPlan(pins, 3)
-    expect(plan.newOrder).toBe(3)
-    expect(plan.moved).toEqual([])
+  it('insert at or past the end shifts nothing', () => {
+    expect(drop(['hr'], 3)).toEqual([['hr', 3]])
+    expect(drop(['hr'], 99)).toEqual([['hr', 3]])
   })
 
-  it('insert in the middle shifts only the tail', () => {
-    const plan = dockInsertPlan(pins, 1)
-    expect(plan.newOrder).toBe(1)
-    expect(plan.moved.map((d) => [d.placement.ref.app, d.order])).toEqual([
-      ['erpnext', 2], ['crm', 3],
-    ])
+  it('several references land side by side', () => {
+    expect(drop(['hr', 'lms'], 1)).toEqual([['hr', 1], ['lms', 2], ['erpnext', 3], ['crm', 4]])
   })
 
-  it('clamps an out-of-range index to the ordered length', () => {
-    const plan = dockInsertPlan(pins, 99)
-    expect(plan.newOrder).toBe(3)
-    expect(plan.moved).toEqual([])
+  it('a reference already in the dock moves instead of appearing twice', () => {
+    expect(drop(['frappe'], 2)).toEqual([['erpnext', 0], ['frappe', 1]])
+    expect(drop(['erpnext'], 1)).toEqual([])
   })
 })
 

@@ -58,6 +58,39 @@ class State:
 
         self._change(add)
 
+    def views(self, site: str, doctype: str) -> list[dict]:
+        """The list layouts the user saved for a doctype, by name."""
+        return ((self._read().get("views") or {}).get(site) or {}).get(doctype) or []
+
+    def save_view(self, site: str, doctype: str, name: str, layout: dict) -> None:
+        """A view with the same name is replaced where it was."""
+
+        def save(data: dict) -> None:
+            views = data.setdefault("views", {}).setdefault(site, {}).setdefault(doctype, [])
+            view = next((view for view in views if view["name"] == name), None)
+            if view is None:
+                views.append({"name": name, "layout": layout})
+            else:
+                view["layout"] = layout
+
+        self._change(save)
+
+    def delete_view(self, site: str, doctype: str, name: str) -> None:
+        def delete(data: dict) -> None:
+            views = data.setdefault("views", {}).setdefault(site, {})
+            views[doctype] = [view for view in views.get(doctype) or [] if view["name"] != name]
+
+        self._change(delete)
+
+    def forget_recent(self, site: str, ref: dict) -> None:
+        """A record that was deleted."""
+
+        def forget(data: dict) -> None:
+            recents = data.setdefault("recents", {})
+            recents[site] = [held for held in recents.get(site) or [] if held != ref]
+
+        self._change(forget)
+
     @property
     def wallpaper(self) -> str | None:
         return self._read().get("wallpaper")

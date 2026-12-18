@@ -19,21 +19,25 @@ import {
 } from './geometry'
 import {
   presenceFor, winBack, winFwd,
-  openApp, newAppWindow, openListGlobal, openRecordGlobal, openWorkspace, openApplet, openSurface, openRef, openList, openRecordInline, openRecordNewWindow, openNew, openAspect, openRow, goHome,
-  focusWin, activateWin, restoreWin, closeWin, requestCloseWin, confirmCloseWin, cancelCloseWin, minimizeWin, clearFocus, toggleZoom,
+  openApp, newAppWindow, openListGlobal, openRecordGlobal, openWorkspace, openApplet, openSurface, openRef, openList, openRecordInline, openRecordNewWindow, openNew, openNewWith, forgetRecord, openAspect, openRow, goHome,
+  focusWin, activateWin, restoreWin, closeWin, requestCloseWin, confirmCloseWin, cancelCloseWin, quitApp, hideApp, minimizeWin, clearFocus, toggleZoom,
   toggleSidebar, openAppSettings, closeAppSettings, setAppSettingsPane, enterSplit, exitSplit,
   wallpaperDefs, currentWp, setWallpaper, openSettings, closeSettings, setSettingsPane, openFinder, closeFinder, setFinderLocation, setRowOpenTarget, setRememberWindowSize, setDockPosition, setDockAutoHide, tog, isOn,
 } from './windows'
 import { openPalette, closePalette, paletteResults } from './palette'
 import { openAbout, closeAbout } from './about'
+import { setPreference } from './preferences'
+import { addSpace, goToSpace, isShown, moveToSpace, removeSpace, shownWindows, spaceOf } from './spaces'
+import { closeOverview, overviewPlaces, toggleOverview } from './overview'
+import { chooseForHalf, dismissSnapAssist, tileStep } from './snap-assist'
 import { isFullscreen, toggleFullscreen, fullscreenPromptOpen, dismissFullscreenPrompt } from './fullscreen'
 import { selectedRecords, setSelection, selectionKind } from './selection'
-import { selectIcon, clearIconSelection, isIconSelected, selectedIcons, soleSelectedIcon } from './icon-selection'
+import { selectIcon, setIconSelection, clearIconSelection, isIconSelected, selectedIcons, soleSelectedIcon } from './icon-selection'
 import { publishFocus, focusedKind } from './focus-kind'
 import { hydrate, startAutosave } from './persistence'
 import {
   recordObj, listFor, docFor, countFor, numberCardFor, fieldMetaFor,
-  loadList, loadMore, loadDoc, loadCount, loadNumberCard, loadFieldMeta, saveDoc, createDoc, bulkUpdate, refreshRecords,
+  loadList, loadMore, loadDoc, loadCount, loadNumberCard, loadFieldMeta, saveDoc, createDoc, deleteDoc, deleteDocs, bulkUpdate, refreshRecords,
 } from '@/data/records'
 import { ensureDoctype } from '@/data/doctype-resolver'
 
@@ -55,15 +59,18 @@ export function useOS() {
     initials, pill, getMeta, appForDoctype, knownApplet, workspaceForSlug, workspaceForDoctype, orderedWorkspaces, defaultWorkspace, workspaceGroups, workspaceDoctypes, appDoctypes, defaultWorkspaceDoctypes, workspaceCards, ensureDoctype, wallpaperDefs, presenceFor,
     // live records store
     recordObj, listFor, docFor, countFor, numberCardFor, fieldMetaFor,
-    loadList, loadMore, loadDoc, loadCount, loadNumberCard, loadFieldMeta, saveDoc, createDoc, bulkUpdate, refreshRecords,
+    loadList, loadMore, loadDoc, loadCount, loadNumberCard, loadFieldMeta, saveDoc, createDoc, deleteDoc, deleteDocs, bulkUpdate, refreshRecords,
     // window lifecycle + navigation
-    openApp, newAppWindow, openListGlobal, openRecordGlobal, openWorkspace, openApplet, openSurface, openRef, openList, openRecordInline, openRecordNewWindow, openNew, openAspect, openRow, goHome,
+    openApp, newAppWindow, openListGlobal, openRecordGlobal, openWorkspace, openApplet, openSurface, openRef, openList, openRecordInline, openRecordNewWindow, openNew, openNewWith, forgetRecord, openAspect, openRow, goHome,
     winBack, winFwd, restoreWin, hydrate, startAutosave,
-    focusWin, activateWin, closeWin, requestCloseWin, confirmCloseWin, cancelCloseWin, minimizeWin, clearFocus, toggleZoom,
+    focusWin, activateWin, closeWin, requestCloseWin, confirmCloseWin, cancelCloseWin, quitApp, hideApp, minimizeWin, clearFocus, toggleZoom,
     gesture, startDrag, startResize, onPointerMove, onPointerUp, startIconDrag, iconDragState, dragGhost, droppedOnDock, dockDrop,
     toggleSidebar, openAppSettings, closeAppSettings, setAppSettingsPane, enterSplit, exitSplit,
-    setWallpaper, openSettings, closeSettings, setSettingsPane, openFinder, closeFinder, setFinderLocation, setRowOpenTarget, setRememberWindowSize, setDockPosition, setDockAutoHide, tog, isOn, openPalette, closePalette, openAbout, closeAbout,
+    setWallpaper, openSettings, closeSettings, setSettingsPane, openFinder, closeFinder, setFinderLocation, setRowOpenTarget, setRememberWindowSize, setDockPosition, setDockAutoHide, setPreference, tog, isOn, openPalette, closePalette, openAbout, closeAbout,
     setDesktopEl, setDockEl, desktopRef, syncDesktopSize,
+    // halves and quarters, the overview and virtual desktops
+    tileStep, chooseForHalf, dismissSnapAssist, overviewPlaces, toggleOverview, closeOverview,
+    addSpace, goToSpace, isShown, moveToSpace, removeSpace, shownWindows, spaceOf,
     // browser fullscreen (edge-to-edge, no browser chrome) — the "Enter full screen" action,
     // plus the prompt shown when the green button leaves the bar up
     isFullscreen, toggleFullscreen, fullscreenPromptOpen, dismissFullscreenPrompt,
@@ -71,7 +78,7 @@ export function useOS() {
     // Handlers) and which widget holds keyboard focus (published through publishFocus)
     selectedRecords, setSelection, selectionKind, publishFocus, focusedKind,
     // the desktop-icon selection (Finder-style): single-click selects, modified click multi-selects,
-    // empty-wallpaper click clears; the tile paints its highlight off isIconSelected
-    selectIcon, clearIconSelection, isIconSelected, selectedIcons, soleSelectedIcon,
+    // a marquee drag sets it, an empty-wallpaper press clears; the tile paints its highlight off isIconSelected
+    selectIcon, setIconSelection, clearIconSelection, isIconSelected, selectedIcons, soleSelectedIcon,
   }
 }

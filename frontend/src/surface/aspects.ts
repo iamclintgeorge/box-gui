@@ -12,8 +12,7 @@ export interface AspectDef {
   icon: string
 }
 
-// Details is wired to the existing form field grid; Activities/Email are labelled
-// placeholder panes in this slice (no timeline/Communication data fetched yet).
+// Details is the form's field grid; Activities and Email are panes over Frappe's own timeline.
 export const FORM_ASPECTS: AspectDef[] = [
   { id: 'details', label: 'Details', icon: 'lucide-file-text' },
   { id: 'activities', label: 'Activities', icon: 'lucide-activity' },

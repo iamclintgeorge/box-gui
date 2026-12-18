@@ -6,12 +6,12 @@ const TIMEOUT_MS = 60_000
 
 // Box GUI's lock screen session, separate from any site's: Box GUI's own service (/box-api) checks
 // the Pilot admin password and, while unlocked, holds the sessions the desktop's windows use.
-async function boxApi<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function boxApi<T>(method: string, path: string, body?: unknown, timeout = TIMEOUT_MS): Promise<T> {
   const response = await fetch(`/box-api${path}`, {
     method,
     headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
     body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeout),
   }).catch(() => {
     throw new Error("Couldn't reach Frappe Box. Try again.")
   })
@@ -61,3 +61,15 @@ export const getChanges = (version: string): Promise<{ csrf_token: string; boot:
 
 // Box GUI, Pilot and Harbor; null for one that doesn't answer.
 export const getVersions = (): Promise<{ name: string; version: string | null }[]> => boxApi('GET', '/versions')
+
+export interface NativeApp {
+  name: string
+  title: string
+  running: boolean
+}
+
+// Programs that open above the desktop, as windows of their own.
+// `in_use`: somebody touched the screen's mouse or keyboard just now, or a video is playing.
+export const getNativeApps = (): Promise<{ apps: NativeApp[]; in_use: boolean }> => boxApi('GET', '/native-apps')
+export const openNativeApp = (name: string): Promise<unknown> => boxApi('POST', `/native-apps/${name}/open`, {})
+export const hideNativeApps = (): Promise<unknown> => boxApi('POST', '/native-apps/hide', {})

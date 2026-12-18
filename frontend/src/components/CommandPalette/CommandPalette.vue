@@ -6,6 +6,7 @@
 // hint bar with the key legend.
 import { computed, ref, watch, nextTick } from 'vue'
 import { useOS } from '@/desktop'
+import { formatShortcut } from '@/actions/shortcuts'
 // Concrete module, not the @/types barrel — see the compiler-sfc macro gotcha in summary.md.
 import type { PaletteItem } from '@/config/types'
 
@@ -15,6 +16,9 @@ const listEl = ref<HTMLElement | null>(null)
 const active = ref(0)
 
 const KIND_SECTIONS: Record<string, string> = {
+  Answer: 'Calculator',
+  Window: 'Open windows',
+  Create: 'Create',
   Recent: 'Recents',
   App: 'Applications',
   Applet: 'Applets',
@@ -67,7 +71,12 @@ const choose = () => ordered.value[active.value]?.run()
         <input
           ref="inputEl"
           v-model="os.state.paletteQuery"
-          placeholder="Search"
+          placeholder="Search, calculate, or run a command"
+          role="combobox"
+          aria-label="Search"
+          aria-expanded="true"
+          aria-controls="palette-results"
+          :aria-activedescendant="count ? `palette-row-${active}` : undefined"
           autocomplete="off"
           class="flex-1 appearance-none !border-none !bg-transparent text-base text-ink-gray-8 placeholder-ink-gray-4 !shadow-none !outline-none !ring-0 [font-family:var(--font-sans)] focus:!border-none focus:!shadow-none focus:!outline-none focus:!ring-0"
           @keydown.down.prevent="move(1)"
@@ -76,11 +85,14 @@ const choose = () => ordered.value[active.value]?.run()
           @keydown.esc.prevent="os.closePalette()"
         />
       </div>
-      <div ref="listEl" class="min-h-0 flex-1 overflow-auto pb-2">
+      <div id="palette-results" ref="listEl" role="listbox" aria-label="Results" class="min-h-0 flex-1 overflow-auto pb-2">
         <div v-for="group in groups" :key="group.title" class="mb-2 mt-[18px] first:mt-3">
           <div class="mb-2.5 px-[18px] text-base text-ink-gray-5">{{ group.title }}</div>
           <div v-for="{ item, index } in group.rows" :key="index" class="px-2.5">
             <div
+              :id="`palette-row-${index}`"
+              role="option"
+              :aria-selected="index === active"
               :data-active="index === active"
               class="flex w-full min-w-0 cursor-pointer items-center rounded-4 px-2 py-2 text-base font-medium text-ink-gray-8"
               :class="{ 'bg-surface-gray-3': index === active }"
@@ -90,6 +102,7 @@ const choose = () => ordered.value[active.value]?.run()
               <span :class="item.icon" class="mr-3 size-4 flex-shrink-0 text-ink-gray-7"></span>
               <span class="overflow-hidden text-ellipsis whitespace-nowrap">{{ item.label }}</span>
               <span class="ml-auto whitespace-nowrap pl-2 font-normal text-ink-gray-5">{{ item.sub }}</span>
+              <kbd v-if="item.shortcut" class="ml-3 whitespace-nowrap font-sans text-xs text-ink-gray-4">{{ item.shortcut }}</kbd>
             </div>
           </div>
         </div>
@@ -110,7 +123,7 @@ const choose = () => ordered.value[active.value]?.run()
           to close
         </span>
         <span class="ml-auto flex items-center gap-1.5">
-          <kbd class="rounded-[5px] border border-outline-gray-2 bg-surface-gray-2 px-[6px] py-[1px] font-sans text-[11px] text-ink-gray-6">⌘K</kbd>
+          <kbd class="rounded-[5px] border border-outline-gray-2 bg-surface-gray-2 px-[6px] py-[1px] font-sans text-[11px] text-ink-gray-6">{{ formatShortcut('mod+k') }}</kbd>
           to open
         </span>
       </div>

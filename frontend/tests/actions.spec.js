@@ -678,8 +678,9 @@ describe('erpnext New window override (registry-folded, when-gated)', () => {
   it('keeps the re-titled item in the OS default\'s slot — Window\'s divider groups are unchanged', () => {
     os.openApp('erpnext')
     const opts = menuOptions(WINDOW_REGION, os)
-    // a (new/close) · b (minimize/zoom) · c (pin verbs) · d (split); override inherits group 'a'.
-    expect(opts.map((g) => g.group)).toEqual(['a', 'b', 'c', 'd'])
+    // a (new/close) · b (minimize/zoom/tile) · c (pin verbs) · e (overview/desktops); the split group
+    // 'd' needs two windows. The override inherits group 'a'.
+    expect(opts.map((g) => g.group)).toEqual(['a', 'b', 'c', 'e'])
     expect(opts.find((g) => g.group === 'a').items.map((i) => i.label)).toEqual(['New ERPNext window', 'Close window'])
   })
 })
@@ -728,12 +729,12 @@ describe('erpnext Close window removal (registry-folded, when-gated, suppressed 
   it('suppresses Close window when an erpnext window is focused', () => {
     os.openApp('erpnext')
     // Close window is gone; the other Window verbs stay.
-    expect(labels()).toEqual(['New window', 'Minimize', 'Zoom', 'Enter split view', 'Exit split view'])
+    expect(labels()).toEqual(['New window', 'Minimize', 'Zoom', 'Tile', 'Show all windows', 'Move to next desktop'])
   })
 
   it('keeps Close window when a non-erpnext window is focused (removal ineligible)', () => {
     os.openApp('crm')
-    expect(labels()).toEqual(['New window', 'Close window', 'Minimize', 'Zoom', 'Enter split view', 'Exit split view'])
+    expect(labels()).toEqual(['New window', 'Close window', 'Minimize', 'Zoom', 'Tile', 'Show all windows', 'Move to next desktop'])
   })
 
   it('logs the removal attributed to erpnext (never a silent strip)', () => {
@@ -1434,12 +1435,19 @@ describe('every menu-bar menu renders from the resolver (no literal arrays)', ()
     expect(labels(EDIT_REGION)).toEqual([])
   })
 
-  it('the window menu resolves New/Close plus Minimize/Zoom and both split verbs', () => {
-    expect(labels(WINDOW_REGION)).toEqual(['New window', 'Close window', 'Minimize', 'Zoom', 'Enter split view', 'Exit split view'])
+  it('the window menu shows only what can do something: little on a bare desktop, split with two windows', () => {
+    expect(labels(WINDOW_REGION)).toEqual(['New window', 'Show all windows'])
+    os.openApp('crm')
+    expect(labels(WINDOW_REGION)).not.toContain('Enter split view')
+    os.newAppWindow('crm')
+    expect(labels(WINDOW_REGION)).toContain('Enter split view')
+    os.enterSplit()
+    expect(labels(WINDOW_REGION)).toContain('Exit split view')
+    expect(labels(WINDOW_REGION)).not.toContain('Enter split view')
   })
 
-  it('the help menu resolves Frappe help', () => {
-    expect(labels(HELP_REGION)).toEqual(['Frappe help'])
+  it('the help menu resolves the shortcuts list and Frappe help', () => {
+    expect(labels(HELP_REGION)).toEqual(['Keyboard shortcuts', 'Frappe help'])
   })
 })
 
@@ -1634,6 +1642,7 @@ describe('an app-layer Action contributed to menubar:window shows up', () => {
   afterEach(() => { warn.mockRestore(); initRegistry(null) })
 
   it('renders the app-declared Window item alongside the OS defaults', () => {
+    os.openApp('crm')
     const labels = menuOptions(WINDOW_REGION, os).flatMap((g) => g.items).map((i) => i.label)
     expect(labels).toContain('Tile all windows')
     expect(labels).toEqual(expect.arrayContaining(['Minimize', 'Zoom'])) // OS defaults survive
@@ -1682,8 +1691,8 @@ describe('desktopContextItems (the desktop menu rendered from resolved Actions)'
   const os = useOS()
   afterEach(() => { initRegistry(null) })
 
-  it('resolves the first-party Change Wallpaper entry', () => {
-    expect(desktopContextItems(os).map((i) => i.label)).toEqual(['Change Wallpaper…'])
+  it('resolves the first-party entries, in two groups', () => {
+    expect(desktopContextItems(os).map((i) => i.label ?? '-')).toEqual(['Clean Up', 'Sort by Name', '-', 'Change Wallpaper…'])
   })
 
   it('Change Wallpaper opens Settings on the Wallpaper pane', () => {
@@ -1699,7 +1708,7 @@ describe('desktopContextItems (the desktop menu rendered from resolved Actions)'
     const command = { type: 'command', target: '', name: 'tweaks.hello', sourceApp: 'tweaks', payload: { id: 'tweaks.hello', sourceApp: 'tweaks', title: 'Hello', handler: { kind: 'run', ref: 'noop' } } }
     const action = { type: 'action', target: DESKTOP_CONTEXT_REGION, name: 'tweaks.hello', sourceApp: 'tweaks', payload: { command: 'tweaks.hello', region: DESKTOP_CONTEXT_REGION, sourceApp: 'tweaks', order: 5 } }
     initRegistry({ user: 'a', csrf_token: 't', roles: [], permissions: {}, registry: { schemaVersion: 1, contributions: [app('frappe', 'Frappe', 0), app('tweaks', 'Tweaks', 1), command, action] } })
-    expect(desktopContextItems(os).map((i) => i.label)).toEqual(['Change Wallpaper…', 'Hello'])
+    expect(desktopContextItems(os).map((i) => i.label)).toContain('Hello')
     warn.mockRestore()
   })
 })
@@ -1794,9 +1803,14 @@ describe('keyboard shortcuts (ADR-0037 — a Command field, one dispatcher)', ()
       expect(eventBinding({ metaKey: true, key: 'Meta' })).toBe(null)
       expect(eventBinding({ shiftKey: true, key: 'Shift' })).toBe(null)
     })
-    it('formats a binding as macOS glyphs for the menu chip', () => {
-      expect(formatShortcut('mod+n')).toBe('⌘N')
-      expect(formatShortcut('mod+shift+k')).toBe('⌘⇧K')
+    it('writes a binding as glyphs on a Mac and as key names elsewhere', () => {
+      expect(formatShortcut('mod+n', true)).toBe('⌘N')
+      expect(formatShortcut('mod+shift+k', true)).toBe('⌘⇧K')
+      expect(formatShortcut('mod+shift+k', false)).toBe('Ctrl+Shift+K')
+      expect(formatShortcut('mod+alt+arrowleft', false)).toBe('Ctrl+Alt+←')
+    })
+    it('reads a letter off the key when Alt changes what it types', () => {
+      expect(eventBinding({ altKey: true, key: '∑', code: 'KeyW' })).toBe('alt+w')
     })
   })
 
@@ -1873,13 +1887,14 @@ describe('menu items display their command shortcut (ADR-0037 chip)', () => {
   beforeEach(() => { os.state.windows = []; os.state.geo = {}; os.state.activeId = null; initRegistry(boot) })
   afterEach(() => { initRegistry(null) })
 
-  it('the New window item carries its ⌘N binding for the renderer', () => {
+  it('the New window item carries its Ctrl+N binding for the renderer', () => {
     const item = menuOptions(WINDOW_REGION, os).flatMap((g) => g.items).find((i) => i.label === 'New window')
-    expect(item.shortcut).toBe('⌘N')
+    expect(item.shortcut).toBe('Ctrl+N')
   })
 
   it('an item whose command has no shortcut leaves the chip empty', () => {
-    const item = menuOptions(WINDOW_REGION, os).flatMap((g) => g.items).find((i) => i.label === 'Minimize')
+    os.openApp('frappe')
+    const item = menuOptions(WINDOW_REGION, os).flatMap((g) => g.items).find((i) => i.label === 'Zoom')
     expect(item.shortcut).toBeUndefined()
   })
 })

@@ -23,6 +23,7 @@ from box_gui.context import (
 )
 from box_gui.desk_cache import Desk
 from box_gui.errors import BoxGUIError
+from box_gui.native_apps import native_apps
 from box_gui.site_desk.api import SiteApi
 from box_gui.site_desk.desk import SiteDesk, doctype_contributions, load_site_desk
 from box_gui.site_desk.doctype_meta import doctype_meta, load_meta
@@ -126,7 +127,9 @@ def _site_api(site: str, unlock: Unlock) -> SiteApi:
 def _harbor_apps(unlock: Unlock) -> list[dict]:
     if not unlock.harbor_sid:
         return []
-    return harbor_apps(quietly(lambda: service("harbor").web_apps(unlock.harbor_sid), []))
+    harbor, sid = service("harbor"), unlock.harbor_sid
+    on_screen = native_apps(quietly(lambda: harbor.desktop_apps(sid)["apps"], []))
+    return on_screen + harbor_apps(quietly(lambda: harbor.web_apps(sid), []))
 
 
 @desktop_api.get(f"{HARBOR_LOGO_PATH}<app_id>")
@@ -222,6 +225,40 @@ def record_recent():
     state = service("state")
     state.add_recent(state.default_site, _json_object(request.get_json().get("surface_ref")))
     return jsonify({"message": {"saved": True}})
+
+
+@desktop_api.post(f"{METHODS}forget_recent")
+def forget_recent():
+    state = service("state")
+    state.forget_recent(state.default_site, _json_object(request.get_json().get("surface_ref")))
+    return jsonify({"message": {"saved": True}})
+
+
+# ---- saved list views ------------------------------------------------------------------------
+
+
+@desktop_api.get(f"{METHODS}get_views")
+def get_views():
+    state = service("state")
+    return jsonify({"message": state.views(state.default_site, request.args.get("doctype", ""))})
+
+
+@desktop_api.post(f"{METHODS}save_view")
+def save_view():
+    body, state = request.get_json(), service("state")
+    name, doctype = str(body.get("name") or "").strip()[:80], str(body.get("doctype") or "")
+    if not name or not doctype:
+        raise BoxGUIError("ValidationError", "Give the view a name.", 400)
+    state.save_view(state.default_site, doctype, name, _json_object(body.get("layout")))
+    return jsonify({"message": state.views(state.default_site, doctype)})
+
+
+@desktop_api.post(f"{METHODS}delete_view")
+def delete_view():
+    body, state = request.get_json(), service("state")
+    doctype = str(body.get("doctype") or "")
+    state.delete_view(state.default_site, doctype, str(body.get("name") or ""))
+    return jsonify({"message": state.views(state.default_site, doctype)})
 
 
 @desktop_api.post(f"{METHODS}set_wallpaper")

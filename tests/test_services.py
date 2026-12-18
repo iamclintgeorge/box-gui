@@ -53,6 +53,28 @@ def test_pilot_lists_existing_sites_with_their_apps():
         assert PilotAdmin("http://pilot").sites("p") == [{"name": "a", "apps": ["frappe", "crm"]}]
 
 
+def test_pilot_updates_name_only_what_is_behind():
+    answers = [
+        (200, headers(), {"update_available": True}),
+        (
+            200,
+            headers(),
+            {"apps": [{"name": "crm", "commits_behind": 2}, {"name": "hr", "commits_behind": 0}]},
+        ),
+    ]
+    with mock.patch("box_gui.pilot.request_json", side_effect=answers) as request:
+        assert PilotAdmin("http://pilot").updates("p") == {"pilot": True, "apps": ["crm"]}
+    assert request.call_args.args[1] == "http://pilot/api/v1/app-updates"
+
+
+def test_pilot_marks_one_or_all_notifications_read():
+    with mock.patch("box_gui.pilot.request_json", return_value=(204, headers(), {})) as request:
+        PilotAdmin("http://pilot").read_notifications("p", "a/b")
+        assert request.call_args.args[:2] == ("POST", "http://pilot/api/v1/notifications/a%2Fb/read")
+        PilotAdmin("http://pilot").read_notifications("p")
+        assert request.call_args.args[1] == "http://pilot/api/v1/notifications/read-all"
+
+
 def test_the_proxy_signs_requests_in_and_keeps_site_cookies_away():
     sent = {}
 

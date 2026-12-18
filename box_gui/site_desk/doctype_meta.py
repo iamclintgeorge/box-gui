@@ -36,6 +36,7 @@ def doctype_meta(desk: SiteDesk, meta: dict) -> dict:
         "indicator": indicator_spec(meta),
         "can_create": doctype in desk.creatable,
         "can_write": doctype in desk.writable,
+        "can_delete": doctype in desk.deletable,
         "fields": _fields(meta["fields"]),
         "manifest": manifest,
         "contributions": _verbs(doctype, desk.app_of(meta.get("module")), manifest),
@@ -48,7 +49,7 @@ def _fields(fields: list[dict]) -> list[dict]:
         if field["fieldtype"] == "Section Break":
             section = field.get("label") or ""
         elif field["fieldtype"] not in LAYOUT_FIELDTYPES and not field.get("hidden"):
-            flags = {key: bool(field.get(key)) for key in ("reqd", "read_only", "in_list_view")}
+            flags = {key: bool(field.get(key)) for key in ("reqd", "read_only", "in_list_view", "no_copy")}
             names = {key: field.get(key) for key in ("fieldname", "label", "fieldtype", "options")}
             kept.append({**names, "section": section, **flags})
     return kept

@@ -1,32 +1,32 @@
-// The Finder's tile selection (issue #05): the single highlighted Finder tile. It mirrors the
-// desktop's icon selection (desktop/icon-selection.ts) but for the Finder body — a Finder tile is
-// NOT a Placement (it's a launcher / nav item), so it can't ride the desktop's `iconSelection`
-// (keyed by placementKey); it gets its own slice keyed by the FinderItem key. Single-select is
-// enough here (issue asks for "single-click-selection"): a click REPLACES the selection, and
-// clicking empty grid space or switching Location clears it. A module singleton — the Finder is a
-// singleton system window, so one selection is the whole story.
+// The Finder's tile selection. It mirrors the desktop's (desktop/icon-selection.ts) but is its own
+// slice: a Finder tile is NOT a Placement, so it can't ride `iconSelection` (keyed by placementKey);
+// it is keyed by the FinderItem key. A plain click replaces the selection, a modified click toggles
+// one tile, a marquee sets many, and an empty-space press or a Location change clears it. A module
+// singleton, because the Finder is a singleton system window.
 import { reactive } from 'vue'
 
-const state = reactive<{ key: string | null }>({ key: null })
+const state = reactive<{ keys: string[] }>({ keys: [] })
 
-// Select a tile — replaces whatever was selected (single-select). The tile paints its highlight
-// off isFinderTileSelected.
-export function selectFinderTile(key: string): void {
-  state.key = key
+// A plain click REPLACES the selection; an additive one (Cmd/Ctrl or Shift) toggles this tile.
+export function selectFinderTile(key: string, opts: { additive?: boolean } = {}): void {
+  if (!opts.additive) state.keys = [key]
+  else if (isFinderTileSelected(key)) state.keys = state.keys.filter((k) => k !== key)
+  else state.keys = [...state.keys, key]
 }
 
-// Drop the selection — a click on empty grid space or a Location change deselects, like clicking the
-// Finder background. Idempotent: clearing an empty selection is a no-op.
+export function setFinderSelection(keys: string[]): void {
+  state.keys = keys
+}
+
 export function clearFinderSelection(): void {
-  state.key = null
+  state.keys = []
 }
 
-// Is this tile key the current selection? Read by the tile to paint its highlight.
 export function isFinderTileSelected(key: string): boolean {
-  return state.key === key
+  return state.keys.includes(key)
 }
 
-// The selected tile key, or null when nothing is selected — the target Enter-to-open acts on.
-export function selectedFinderTile(): string | null {
-  return state.key
+// What Enter, a drag and the right-click menu act on.
+export function selectedFinderTiles(): string[] {
+  return state.keys
 }

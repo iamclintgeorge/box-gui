@@ -12,10 +12,13 @@ import { useRegistry, appForDoctype, listApplets, appDoctypes } from '@/registry
 import { ICON, dtIcon } from '@/registry'
 import { SETTINGS_PANES } from '@/surface'
 import { useRecents } from '@/recents'
+import { calculate } from './calculator'
+import { notify } from '@/data/notify'
 import { state } from './state'
+import { windowView } from './window-view'
 import {
   openApp, openListGlobal, openApplet, openRecordGlobal,
-  openSettings, openAppSettings, openFinder, enterSplit,
+  openSettings, openAppSettings, openFinder, activateWin,
 } from './windows'
 import { queueRecordSearch, recordHits, doctypeHits, resetRecordSearch } from './palette-search'
 import type { PaletteItem } from '@/types'
@@ -57,19 +60,29 @@ function settingItems(reg: ReturnType<typeof useRegistry>): PaletteItem[] {
   return items
 }
 
-// Desktop-wide verbs the palette runs directly. The theme toggle imports frappe-ui
-// lazily so the desktop store's module graph stays frappe-ui-free for unit tests.
+// Everything the menus offer right now, and "New …" for what the user may create. The menus are built on
+// this store, so they hand their items in at boot (actions/palette-source.ts) instead of being imported.
+let commands: () => PaletteItem[] = () => []
+export const setPaletteCommands = (source: () => PaletteItem[]): void => { commands = source }
+
 function commandItems(): PaletteItem[] {
-  return [
-    { label: 'Toggle Dark Mode', sub: 'Appearance', icon: ICON.palette, kindLabel: 'Command',
-      run: () => { closePalette(); void import('frappe-ui').then((m) => m.useTheme().toggleTheme()) } },
-    { label: 'Change Wallpaper', sub: 'Settings', icon: ICON.image, kindLabel: 'Command',
-      run: () => { openSettings('Wallpaper'); closePalette() } },
-    { label: 'Open Finder', sub: 'Navigate', icon: ICON.grid, kindLabel: 'Command',
-      run: () => { openFinder(); closePalette() } },
-    { label: 'Enter Split View', sub: 'Windows', icon: ICON.sliders, kindLabel: 'Command',
-      run: () => { enterSplit(); closePalette() } },
-  ]
+  const finder = { label: 'Open Finder', sub: 'Finder', icon: ICON.grid, kindLabel: 'Command', run: () => openFinder() }
+  return [finder, ...commands()].map((item) => ({ ...item, run: () => { closePalette(); item.run() } }))
+}
+
+function windowItems(): PaletteItem[] {
+  return state.windows.map((win) => {
+    const view = windowView(win)
+    return { label: view.detail, sub: view.title, icon: view.icon ?? 'lucide-app-window', kindLabel: 'Window', run: () => { closePalette(); activateWin(win.id) } }
+  })
+}
+
+// The answer to a sum; choosing it copies it.
+function answerItems(q: string): PaletteItem[] {
+  const answer = calculate(q)
+  if (answer === null) return []
+  const copy = () => navigator.clipboard.writeText(String(answer)).then(() => notify(`Copied ${answer}`), () => notify("Couldn't copy"))
+  return [{ label: answer.toLocaleString([], { maximumFractionDigits: 10 }), sub: 'Press Enter to copy', icon: 'lucide-calculator', kindLabel: 'Answer', run: () => { closePalette(); void copy() } }]
 }
 
 // The user's newest record opens (ADR-0024), leading the empty-query palette.
@@ -102,12 +115,13 @@ export const paletteResults = computed(() => {
     items.push({ label: dt, sub: appName + ' · list', icon: m ? m.icon : ICON.table, kindLabel: 'List', run: () => { openListGlobal(dt); closePalette() } })
   })
   items.push(...settingItems(reg))
+  if (q) items.unshift(...windowItems())
   items.push(...commandItems())
   if (!q) return recentItems().concat(items.slice(0, EMPTY_QUERY_CURATED))
   // Curated items match fuzzily (Gameplan-style — typos and partial words still hit);
   // server hits arrive already ranked and append after.
   const matched = fuzzysort.go(q, items, { keys: ['label', 'sub'], limit: RESULT_CAP }).map((result) => result.obj)
-  return matched.concat(doctypeItems(new Set(owned)), recordItems())
+  return answerItems(q).concat(matched, doctypeItems(new Set(owned)), recordItems())
 })
 
 // Doctype-name hits from the caller's FULL readable set — any list on the site, opened

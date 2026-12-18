@@ -29,3 +29,5 @@ export {
 } from './shortcuts'
 export { PLACEMENT_COMMANDS, PLACEMENT_ACTIONS, surfaceToRef, liveVerb, suppressedPlacementCommands } from './placement-verbs'
 export { BULK_RUN_HANDLERS } from './bulk-verbs'
+export { shortcutList } from './shortcut-list'
+export { initPaletteCommands } from './palette-source'

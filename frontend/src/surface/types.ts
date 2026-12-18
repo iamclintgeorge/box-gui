@@ -54,6 +54,8 @@ export interface OsWindow {
 }
 
 // One window's resolved geometry (geoMap merges per-index defaults with state.geo).
+import type { Tile } from '@/desktop/tiling'
+
 export interface Geo {
   x: number
   y: number
@@ -62,6 +64,10 @@ export interface Geo {
   z: number
   min?: boolean
   max?: boolean
-  // The size a window had before it was snapped to a screen half; dragging it away restores it.
+  // The half or quarter of the screen the window fills. Its place follows the screen's size.
+  tile?: Tile
+  // The virtual desktop the window is on (desktop/spaces.ts); the first when absent.
+  space?: number
+  // The size a window had before it filled a part of the screen; dragging it away restores it.
   unsnapped?: { w: number; h: number }
 }

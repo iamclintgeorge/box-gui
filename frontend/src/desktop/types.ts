@@ -3,6 +3,7 @@
 // Re-exported via @/types. Theme is owned by frappe-ui's useTheme, not OsState.
 import type { Ref } from 'vue'
 import type { OsWindow, Geo, Surface } from '@/surface/types'
+import type { DeskCard } from '@/registry/types'
 
 // Working state (ADR-0029): the work-in-progress a user builds over a Surface — a list's
 // filters/sort/columns, a form's unsaved draft, an applet's internal blob — hoisted out of the
@@ -67,6 +68,21 @@ export type RowOpenTarget = 'inline' | 'new-window'
 // dock is only offered left (default) / right / bottom — mirroring macOS's Dock position.
 export type DockPosition = 'bottom' | 'left' | 'right'
 
+export type WidgetKind = 'health' | 'todos' | 'calendar' | 'card' | 'note'
+export interface Widget {
+  id: string
+  kind: WidgetKind
+  x: number
+  y: number
+  card?: DeskCard // the Number Card a `card` widget shows
+  text?: string // what a `note` says
+}
+
+export interface Preferences {
+  autoLockMinutes: number // 0 = never
+  doNotDisturb: boolean // notifications are kept but don't pop up
+}
+
 // The shared reactive desktop state (desktop/state.ts). One module singleton that every
 // store slice mutates; useOS() exposes it directly. `geo` is sparse — a per-window patch
 // over the by-index defaults that geoMap merges in. `menu`/`dockMenu` hold the id of the
@@ -118,6 +134,16 @@ export interface OsState {
   // The About-this-workspace dialog's open flag (ADR-0039 rule 1 — About is a real dialog, not a
   // noop). Transient like the other overlay flags; AboutDialog.vue reads its content live.
   aboutOpen: boolean
+  preferences: Preferences
+  spaces: number // how many virtual desktops there are, and which one shows
+  space: number
+  overview: boolean // all windows spread out side by side
+  // The half of the screen being offered to another window, and the window that took the first half.
+  snapAssist: { tile: 'left' | 'right'; beside: string } | null
+  shortcutsOpen: boolean
+  widgets: Widget[]
+  // Whether Box GUI may restart and shut down this machine (box/system.ts learns it).
+  canPower: boolean
   // Logged-in display name for the dashboard greeting. Not seeded yet (the shell
   // hardcodes a fallback), so it stays optional until boot wires the real user.
   userName?: string

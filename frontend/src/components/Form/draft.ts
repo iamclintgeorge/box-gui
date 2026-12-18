@@ -47,3 +47,14 @@ export function changedFields(
   const orig = record || {}
   return Object.keys(formDoc).filter((k) => changed(formDoc[k], orig[k]))
 }
+
+// What a saved record has that a new one must not: its identity, its history and its workflow state.
+const NOT_COPIED = new Set(['name', 'owner', 'creation', 'modified', 'modified_by', 'idx', 'docstatus', 'amended_from', 'parent', 'parentfield', 'parenttype', '__onload', '__last_sync_on'])
+
+// The values a duplicate starts with, following Desk's rules: fields marked "No Copy" and passwords
+// are left out, and child rows become new rows.
+export function copyOf(record: Record<string, any>, fields: { fieldname: string; fieldtype: string; no_copy?: boolean }[]): Record<string, any> {
+  const left = new Set(fields.filter((field) => field.no_copy || field.fieldtype === 'Password').map((field) => field.fieldname))
+  const kept = Object.entries(record).filter(([key]) => !NOT_COPIED.has(key) && !key.startsWith('_') && !left.has(key))
+  return Object.fromEntries(kept.map(([key, value]) => [key, Array.isArray(value) ? value.map((row) => copyOf(row, [])) : value]))
+}

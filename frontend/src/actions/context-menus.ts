@@ -5,7 +5,7 @@
 // Both emit the shared `ContextMenuOption[]` shape (OSContextMenu), the single context-menu primitive.
 import { invoke } from './contributions'
 import {
-  suppressedDockHidingCommands, selectedDockPositionCommands,
+  suppressedDesktopCommands, suppressedDockHidingCommands, selectedDockPositionCommands,
 } from './context-menu-contributions'
 import { projectRegion } from './project'
 import { DESKTOP_CONTEXT_REGION, DOCK_CONTEXT_REGION } from './regions'
@@ -17,23 +17,21 @@ import type { ContextMenuOption } from '@/components/OSContextMenu.vue'
 // without mutating the global Command Singleton.
 const labelOf = (action: Action, command: Command): string => action.commandPatch?.title ?? command.title
 
-// The desktop (wallpaper) menu: a flat list. No dividers or submenus today — the lone entry and any
-// app contribution render as one ordered list.
+// The desktop (wallpaper) menu.
 export function desktopContextItems(os: OsStore): ContextMenuOption[] {
-  return projectRegion(DESKTOP_CONTEXT_REGION, os).map(({ action, command }) => ({
-    label: labelOf(action, command),
-    onClick: () => invoke(command, os),
-  }))
+  return contextOptions(DESKTOP_CONTEXT_REGION, os, suppressedDesktopCommands())
 }
 
-// The dock tray menu: one flat option list with a divider between Action groups, the live auto-hide
-// toggle's dead half suppressed, the current position marked selected, and same-`submenu` siblings
-// nested into one parent. The resolved winners arrive in ascending `order`, so groups and submenu
-// items keep their order. `group` boundaries become `{ separator: true }` between the two sections.
+// The dock tray menu: the live auto-hide toggle's dead half suppressed, and the current position marked
+// selected.
 export function dockContextOptions(os: OsStore): ContextMenuOption[] {
-  const dead = suppressedDockHidingCommands(os)
-  const selected = selectedDockPositionCommands(os)
-  const live = projectRegion(DOCK_CONTEXT_REGION, os).filter((r) => !dead.has(r.action.command))
+  return contextOptions(DOCK_CONTEXT_REGION, os, suppressedDockHidingCommands(os), selectedDockPositionCommands(os))
+}
+
+// One flat option list with a divider between Action groups and same-`submenu` siblings nested into one
+// parent. The resolved winners arrive in ascending `order`, so groups and submenu items keep theirs.
+function contextOptions(region: string, os: OsStore, dead: Set<string>, selected = new Set<string>()): ContextMenuOption[] {
+  const live = projectRegion(region, os).filter((r) => !dead.has(r.action.command))
   const groups: { key: string; options: ContextMenuOption[] }[] = []
   const submenus = new Map<string, ContextMenuOption>() // "group submenuLabel" -> the parent item
   for (const { action, command } of live) {
@@ -51,7 +49,5 @@ export function dockContextOptions(os: OsStore): ContextMenuOption[] {
       group.options.push(item)
     }
   }
-  // Flatten the groups into one list, a divider between each — the dock's two sections
-  // (position/hiding, then Settings) read as grouped without the OSDropdown group wrapper.
   return groups.flatMap((g, i) => (i === 0 ? g.options : [{ separator: true } as ContextMenuOption, ...g.options]))
 }

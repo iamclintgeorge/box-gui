@@ -36,6 +36,16 @@ class FakeLogin:
 class FakePilot:
     def __init__(self):
         self.logins = 0
+        self.read = []
+
+    def metrics(self, pilot_sid):
+        return {"cpu_percent": 12, "memory": {"used": 1, "total": 2}, "disk": {"used": 1, "total": 4}}
+
+    def notifications(self, pilot_sid):
+        return [{"name": "n1", "title": "Backup failed", "is_read": False}]
+
+    def read_notifications(self, pilot_sid, name=None):
+        self.read.append(name)
 
     def site_session(self, pilot_sid, site):
         self.logins += 1
@@ -49,6 +59,9 @@ class FakePilot:
 
 
 class FakeHarbor:
+    def close_desktop_apps(self):
+        raise BoxGUIError("service_unavailable", "Harbor is down.", 503)
+
     def login(self, password):
         raise BoxGUIError("service_unavailable", "Harbor is down.", 503)
 
@@ -59,12 +72,24 @@ class FakeHarbor:
 class RunningHarbor:
     def __init__(self):
         self.apps = []
+        self.on_screen = []
+        self.calls = []
 
     def login(self, password):
         return "harbor-1"
 
     def web_apps(self, sid):
         return self.apps
+
+    def desktop_apps(self, sid):
+        return {"apps": self.on_screen, "in_use": True}
+
+    def open_desktop_app(self, sid, name):
+        self.calls.append(("open", sid, name))
+        return {"name": name, "running": True}
+
+    def close_desktop_apps(self):
+        self.calls.append(("close",))
 
     def logo(self, sid, app_id):
         return {"n8n": ("image/jpeg", b"jpg"), "odd": ("text/html", b"<script>")}.get(app_id)
@@ -116,7 +141,7 @@ def make(site="mysite1", proxy=None, harbor=None):
         "state": State(str(folder / "state.json"), site),
         "wallpapers": Wallpapers(folder / "photos", folder / "uploads"),
         "app_icons": AppIcons(folder / "app-icons"),
-        "background": lambda task: None,
+        "background": lambda task: task() if task.__name__ == "close" else None,
     }
     app = create_app(Settings(), services)
     return app.test_client(), services
@@ -422,3 +447,43 @@ def test_icons_are_png_images_of_apps_on_the_desktop():
     assert client.post(SET_ICON, json={"app": "frappe", "image": svg}).status_code == 400
     assert client.post(SET_ICON, json={"app": "nope", "image": PNG}).status_code == 404
     assert client.post(SET_ICON, data={"app": "frappe"}).status_code == 415
+
+
+def test_native_apps_join_the_desktop_and_open_through_harbor():
+    harbor = RunningHarbor()
+    harbor.on_screen = [{"name": "firefox", "title": "Firefox", "running": False}]
+    client, _services = unlocked(harbor=harbor)
+    assert "box-native-firefox" in app_names(client.get("/api/method/box_gui.boot"))
+    assert client.post("/box-api/native-apps/firefox/open", json={}).status_code == 200
+    assert harbor.calls[-1] == ("open", "harbor-1", "firefox")
+
+
+def test_locking_closes_native_apps_also_when_the_unlock_has_already_ended():
+    harbor = RunningHarbor()
+    client, _services = unlocked(harbor=harbor)
+    harbor.calls.clear()
+    assert client.get("/box-api/session").json["data"]["unlocked"] is True
+    assert harbor.calls == []
+    client.delete("/box-api/session", json={})
+    assert harbor.calls == [("close",)]
+    client.get("/box-api/session")
+    assert harbor.calls == [("close",)] * 2
+    assert client.post("/box-api/native-apps/firefox/open", json={}).status_code == 401
+
+
+def test_list_views_are_saved_by_name_for_each_doctype():
+    client, _services = unlocked()
+
+    def save(name, layout, doctype="ToDo"):
+        body = {"doctype": doctype, "name": name, "layout": layout}
+        return client.post("/api/method/box_gui.save_view", json=body)
+
+    save("Mine", {"sort": [1]})
+    save("Urgent", {"sort": []})
+    save("Mine", {"sort": [2]})
+    assert save("  ", {}).status_code == 400
+    views = client.get("/api/method/box_gui.get_views?doctype=ToDo").get_json()["message"]
+    assert views == [{"name": "Mine", "layout": {"sort": [2]}}, {"name": "Urgent", "layout": {"sort": []}}]
+    assert client.get("/api/method/box_gui.get_views?doctype=User").get_json()["message"] == []
+    left = client.post("/api/method/box_gui.delete_view", json={"doctype": "ToDo", "name": "Mine"})
+    assert [view["name"] for view in left.get_json()["message"]] == ["Urgent"]

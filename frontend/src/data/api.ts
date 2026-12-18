@@ -75,6 +75,12 @@ export async function call(method: string, params: Record<string, unknown> = {})
   return (await parse(res)).message
 }
 
+// A method that answers beside `message` (Desk's `docinfo`).
+export async function callFor(key: string, method: string, params: Record<string, string>): Promise<any> {
+  const res = await fetch(`/api/method/${method}?${new URLSearchParams(params)}`, { headers: { Accept: 'application/json' } })
+  return (await parse(res) as Record<string, unknown>)[key]
+}
+
 // Whitelisted method call over POST (writes) — CSRF-signed like the REST writes. Used by the
 // placement write seam (ADR-0023) where the GET `call` won't do for a mutating method.
 let posts = 0
@@ -158,6 +164,12 @@ export async function bulkUpdate(
   return failed ?? null
 }
 
+// Delete several records with Desk's own method: up to ten at once, more in the background. Answers the
+// names it couldn't delete, or null when it runs in the background.
+export async function deleteDocs(doctype: string, names: string[]): Promise<string[] | null> {
+  return (await callPost('frappe.desk.reportview.delete_items', { doctype, items: JSON.stringify(names) })) ?? null
+}
+
 export async function createDoc(
   doctype: string,
   values: Record<string, unknown>,
@@ -172,6 +184,28 @@ export async function createDoc(
     body: JSON.stringify(values),
   })
   return (await parse(res)).data
+}
+
+// Upload into a folder of the site's files, privately: only people who may see the File can open it.
+export async function uploadFile(file: File, folder: string): Promise<FrappeDoc> {
+  const form = new FormData()
+  form.append('file', file, file.name)
+  form.append('folder', folder)
+  form.append('is_private', '1')
+  const res = await fetch('/api/method/upload_file', {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'X-Frappe-CSRF-Token': getCsrf() },
+    body: form,
+  })
+  return (await parse(res)).message
+}
+
+export async function deleteDoc(doctype: string, name: string): Promise<void> {
+  const res = await fetch(`/api/resource/${encodeURIComponent(doctype)}/${encodeURIComponent(name)}`, {
+    method: 'DELETE',
+    headers: { Accept: 'application/json', 'X-Frappe-CSRF-Token': getCsrf() },
+  })
+  await parse(res)
 }
 
 // The live, permission-checked doctype meta (ADR-0028): lean field descriptors grouped by Section
