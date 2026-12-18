@@ -18,7 +18,6 @@ export default {
     `${frameworkUI}/src/**/*.{vue,js,ts,jsx,tsx}`,
   ],
   safelist: [
-    { pattern: /!(text|bg)-/, variants: ['hover', 'active'] },
     // Icon classes from src/config/icons.ts are bound dynamically (`:class`), so
     // the JIT can't see them in source — list every lucide name the config maps to.
     'lucide-table', 'lucide-user', 'lucide-users', 'lucide-receipt', 'lucide-package',

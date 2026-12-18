@@ -199,7 +199,11 @@ def _desktop(path: str = ""):
 
 
 def _box_files(path: str):
-    return send_from_directory(STATIC_DIR / "_box", path)
+    """The frontend's files. Those under assets/ carry a hash in their name, so they never change."""
+    response = send_from_directory(STATIC_DIR / "_box", path)
+    if path.startswith("assets/"):
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    return response
 
 
 def _boot():
