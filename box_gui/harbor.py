@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import http.client
+import urllib.parse
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 from box_gui.http import cookie_from, request_json
@@ -51,6 +53,16 @@ class Harbor:
         if key not in self._answered and answers_http(app["ports"][0]):
             self._answered.add(key)
         return key in self._answered
+
+    def logo(self, harbor_sid: str, app_id: str) -> tuple[str, bytes] | None:
+        """An app store app's logo, as (content type, image)."""
+        url = f"{self.api_url}/api/v1/catalog/apps/{urllib.parse.quote(app_id, safe='')}/logo"
+        request = urllib.request.Request(url, headers={"Cookie": f"{HARBOR_COOKIE}={harbor_sid}"})
+        try:
+            with urllib.request.urlopen(request, timeout=5) as response:
+                return response.headers.get("Content-Type", ""), response.read()
+        except OSError:
+            return None
 
     def logout(self, harbor_sid: str) -> None:
         request_json(

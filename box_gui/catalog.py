@@ -10,6 +10,7 @@ from __future__ import annotations
 from box_gui.settings import Settings
 
 ENTER_PATH = "/box-api/enter/"
+HARBOR_LOGO_PATH = "/box-api/harbor-logo/"
 
 
 def window_url(settings: Settings, name: str) -> str:
@@ -36,6 +37,7 @@ def harbor_apps(settings: Settings, deployments: list[dict]) -> list[dict]:
             f"box-app-{app['name']}",
             app["name"],
             f"http://{app['name']}.apps.{settings.domain}{_port(app)}/",
+            logo=f"{HARBOR_LOGO_PATH}{app['catalog_app']}" if app.get("catalog_app") else "",
             icon="lucide-box",
         )
         for app in deployments

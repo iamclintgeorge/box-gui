@@ -18,7 +18,7 @@ from flask import Flask, Response, current_app, jsonify, redirect, request, send
 
 from box_gui.auth import SESSION_COOKIE, PilotLogin, SessionSigner
 from box_gui.boot import box_only_boot, with_box_apps
-from box_gui.catalog import framed_site_apps, harbor_apps, system_apps, window_url
+from box_gui.catalog import HARBOR_LOGO_PATH, framed_site_apps, harbor_apps, system_apps, window_url
 from box_gui.errors import BoxGUIError
 from box_gui.harbor import HARBOR_COOKIE, Harbor
 from box_gui.pilot import PilotAdmin
@@ -75,6 +75,7 @@ def create_app(settings: Settings | None = None, services: dict | None = None) -
     app.add_url_rule("/os", "desktop", _desktop)
     app.add_url_rule("/os/", "desktop_home", _desktop)
     app.add_url_rule("/os/<path:path>", "desktop_path", _desktop)
+    app.add_url_rule(f"{HARBOR_LOGO_PATH}<app_id>", "harbor_logo", _harbor_logo, methods=["GET"])
     app.add_url_rule(BOOT_METHOD, "boot", _boot, methods=["GET", "POST"])
     app.add_url_rule(f"{PLACEMENTS}save_placement_override", "save_pin", _save_pin, methods=["POST"])
     app.add_url_rule(f"{PLACEMENTS}delete_placement_override", "delete_pin", _delete_pin, methods=["POST"])
@@ -315,6 +316,16 @@ def _harbor_apps(unlock: Unlock) -> list[dict]:
         return []
     deployments = _quietly(lambda: _service("harbor").web_apps(unlock.harbor_sid), [])
     return harbor_apps(current_app.extensions["box_gui_settings"], deployments)
+
+
+def _harbor_logo(app_id: str):
+    sid = _unlock().harbor_sid
+    logo = _service("harbor").logo(sid, app_id) if sid else None
+    if logo is None or not logo[0].startswith("image/"):
+        raise BoxGUIError("no_logo", "This app has no logo.", 404)
+    # Served as an image only: an SVG opened by itself must not run as a page of Box GUI's.
+    headers = {"Cache-Control": "private, max-age=86400", "Content-Security-Policy": "sandbox"}
+    return Response(logo[1], headers=headers, content_type=logo[0])
 
 
 def _sign_out(unlock: Unlock) -> None:
