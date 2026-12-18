@@ -1,6 +1,3 @@
-import io
-import json
-import urllib.error
 from email.message import Message
 from unittest import mock
 
@@ -10,67 +7,57 @@ from box_gui.auth import PilotLogin, SessionSigner
 from box_gui.errors import BoxGUIError
 
 
-class FakeResponse(io.BytesIO):
-    def __init__(self, status, payload, cookies=()):
-        super().__init__(json.dumps(payload).encode())
-        self.status = status
-        self.headers = Message()
-        for cookie in cookies:
-            self.headers["Set-Cookie"] = cookie
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *args):
-        return False
+def headers(*cookies):
+    message = Message()
+    for cookie in cookies:
+        message["Set-Cookie"] = cookie
+    return message
 
 
-def test_correct_password_unlocks_and_revokes_pilots_session():
-    responses = [FakeResponse(200, {"authenticated": True}, ["sid=abc; Path=/"]), FakeResponse(200, {})]
-    with mock.patch("urllib.request.urlopen", side_effect=responses) as urlopen:
+def test_correct_password_unlocks_and_keeps_pilots_session():
+    with mock.patch(
+        "box_gui.auth.request_json", return_value=(200, headers("sid=abc; Path=/"), {"authenticated": True})
+    ):
         result = PilotLogin("http://pilot").verify("secret")
     assert result.authenticated
-    revoke = urlopen.call_args_list[1].args[0]
-    assert revoke.get_method() == "DELETE"
-    assert revoke.get_header("Cookie") == "sid=abc"
+    assert result.pilot_sid == "abc"
 
 
 def test_two_factor_is_reported():
-    with mock.patch("urllib.request.urlopen", return_value=FakeResponse(200, {"two_factor_required": True})):
+    with mock.patch(
+        "box_gui.auth.request_json", return_value=(200, headers(), {"two_factor_required": True})
+    ):
         result = PilotLogin("http://pilot").verify("secret")
-    assert not result.authenticated
-    assert result.two_factor_required
+    assert not result.authenticated and result.two_factor_required
 
 
 def test_wrong_password_raises_pilots_error():
-    error = urllib.error.HTTPError(
-        "http://pilot",
-        401,
-        "no",
-        Message(),
-        io.BytesIO(b'{"error": {"code": "bad_password", "message": "Wrong password."}}'),
-    )
-    with mock.patch("urllib.request.urlopen", side_effect=error), pytest.raises(BoxGUIError) as raised:
+    payload = {"error": {"code": "bad_password", "message": "Wrong password."}}
+    with (
+        mock.patch("box_gui.auth.request_json", return_value=(401, headers(), payload)),
+        pytest.raises(BoxGUIError) as raised,
+    ):
         PilotLogin("http://pilot").verify("nope")
     assert (raised.value.code, raised.value.status) == ("bad_password", 401)
 
 
-def test_unreachable_pilot_is_a_clear_error():
-    with (
-        mock.patch("urllib.request.urlopen", side_effect=urllib.error.URLError("refused")),
-        pytest.raises(BoxGUIError) as raised,
-    ):
-        PilotLogin("http://pilot").verify("secret")
-    assert raised.value.code == "pilot_unavailable"
+def test_revoke_signs_pilots_session_out():
+    with mock.patch("box_gui.auth.request_json") as request:
+        PilotLogin("http://pilot").revoke("abc")
+        PilotLogin("http://pilot").revoke(None)
+    request.assert_called_once_with(
+        "DELETE", "http://pilot/api/v1/auth/session", headers={"Cookie": "sid=abc"}
+    )
 
 
-def test_session_tokens_are_signed_and_expire():
+def test_session_tokens_are_signed_carry_their_key_and_expire():
     signer = SessionSigner("key", max_age_seconds=60)
-    token = signer.issue()
+    token = signer.issue("unlock-1")
+    assert signer.key_of(token) == "unlock-1"
     assert signer.is_valid(token)
-    assert not signer.is_valid(token + "x")
-    assert not signer.is_valid(None)
-    assert not SessionSigner("other-key", 60).is_valid(token)
+    assert signer.key_of(token + "x") is None
+    assert signer.key_of(None) is None
+    assert SessionSigner("other-key", 60).key_of(token) is None
 
 
 def test_secret_file_is_created_once_and_private(tmp_path):

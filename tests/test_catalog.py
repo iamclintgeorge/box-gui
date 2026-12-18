@@ -1,36 +1,25 @@
-from box_gui.catalog import launcher_apps
+from box_gui.catalog import harbor_apps, system_apps
 from box_gui.settings import Settings
 
 
-def test_pilot_and_harbor_under_the_box_domain():
-    apps = launcher_apps(Settings())
-    assert [(app["id"], app["url"]) for app in apps] == [
-        ("pilot", "http://pilot.box.localhost/"),
-        ("harbor", "http://harbor.box.localhost/"),
-    ]
-
-
-def test_default_site_opens_its_apps_screen():
-    apps = launcher_apps(Settings(site="mysite1"))
-    assert apps[-1] == {
-        "id": "site:mysite1",
-        "title": "mysite1",
-        "url": "http://mysite1.box.localhost/apps",
-        "kind": "site",
-    }
-
-
-def test_urls_can_be_overridden_for_development():
-    apps = launcher_apps(
-        Settings(site="dev", pilot_url="http://pilot.box.localhost:7000/", site_url="http://x/apps")
+def test_pilot_and_harbor_under_the_box_domain_with_their_logos():
+    pilot, harbor = system_apps(Settings())
+    assert (pilot["id"], pilot["url"], pilot["logo"]) == (
+        "box-pilot",
+        "/box-api/enter/pilot",
+        "http://pilot.box.localhost/favicon.svg",
     )
-    assert apps[0]["url"] == "http://pilot.box.localhost:7000/"
-    assert apps[-1]["url"] == "http://x/apps"
+    assert (harbor["id"], harbor["logo"]) == ("box-harbor", "/_box/images/harbor-logo.svg")
+
+
+def test_harbor_apps_under_the_apps_subdomain():
+    (immich,) = harbor_apps(Settings(), [{"name": "immich"}])
+    assert (immich["id"], immich["url"]) == ("box-app-immich", "http://immich.apps.box.localhost/")
 
 
 def test_settings_read_from_environment():
     settings = Settings.from_env(
-        {"BOX_GUI_SITE": "mysite1", "BOX_GUI_SESSION_HOURS": "2", "BOX_GUI_DOMAIN": "b.localhost"}
+        {"BOX_GUI_SITE": "mysite1", "BOX_GUI_SESSION_HOURS": "2", "BOX_GUI_STATE_PATH": "/s"}
     )
-    assert (settings.site, settings.session_hours, settings.domain) == ("mysite1", 2, "b.localhost")
+    assert (settings.site, settings.session_hours, settings.state_path) == ("mysite1", 2, "/s")
     assert settings.pilot_admin_url == "http://127.0.0.1:7001"

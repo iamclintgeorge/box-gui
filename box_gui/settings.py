@@ -16,11 +16,14 @@ class Settings:
 
     domain: str = "box.localhost"
     pilot_admin_url: str = "http://127.0.0.1:7001"
+    # Where Box GUI's own server reaches the bench's web server and Harbor (never shown on screen).
+    site_api_url: str = "http://127.0.0.1:8000"
+    harbor_api_url: str = "http://127.0.0.1:7100"
     site: str = ""
     pilot_url: str = ""
     harbor_url: str = ""
-    site_url: str = ""
     secret_path: str = "/var/lib/box-gui/secret"
+    state_path: str = "/var/lib/box-gui/state.json"
     session_hours: int = 12
 
     @classmethod
@@ -31,10 +34,12 @@ class Settings:
         return cls(
             domain=read("DOMAIN", defaults.domain),
             pilot_admin_url=read("PILOT_ADMIN_URL", defaults.pilot_admin_url),
+            site_api_url=read("SITE_API_URL", defaults.site_api_url),
+            harbor_api_url=read("HARBOR_API_URL", defaults.harbor_api_url),
             site=read("SITE", defaults.site),
             pilot_url=read("PILOT_URL", ""),
             harbor_url=read("HARBOR_URL", ""),
-            site_url=read("SITE_URL", ""),
             secret_path=read("SECRET_PATH", defaults.secret_path),
+            state_path=read("STATE_PATH", defaults.state_path),
             session_hours=int(read("SESSION_HOURS", str(defaults.session_hours))),
         )
