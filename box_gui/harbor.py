@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import http.client
+import logging
 import time
 import urllib.parse
 import urllib.request
@@ -10,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from box_gui.http import cookie_from, request_json
 
+log = logging.getLogger(__name__)
 HARBOR_COOKIE = "harbor_sid"
 REUSE_SECONDS = 600
 
@@ -18,6 +20,7 @@ class Harbor:
     def __init__(self, api_url: str):
         self.api_url = api_url.rstrip("/")
         self._answered: set[tuple] = set()
+        self._warned = False
         self._sid: str | None = None
         self._signed_in_at = 0.0
 
@@ -44,12 +47,24 @@ class Harbor:
         running = [
             app for app in deployments or [] if isinstance(app, dict) and app.get("status") == "running"
         ]
+        running = self._with_address(running)
         if not running:
             return []
         with ThreadPoolExecutor(max_workers=8) as pool:
             return [
                 app for app, is_web in zip(running, pool.map(self.is_web_app, running), strict=True) if is_web
             ]
+
+    def _with_address(self, apps: list[dict]) -> list[dict]:
+        """Only Harbor knows an app's address. Without one the app can't open, so say why, once."""
+        found = [app for app in apps if app.get("desktop_url")]
+        if apps and not found and not self._warned:
+            log.warning(
+                "Harbor gives no address for this screen. "
+                "Set desktop_domain under [routing] in its harbor.toml."
+            )
+            self._warned = True
+        return found
 
     def is_web_app(self, app: dict) -> bool:
         """Served by name through nginx, or answering HTTP on its own port. Asked until it answers

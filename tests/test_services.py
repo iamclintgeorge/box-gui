@@ -102,6 +102,15 @@ def test_harbor_login_is_reused_for_a_while_and_a_refusal_is_none():
         assert Harbor("http://harbor").login("secret") is None
 
 
+def test_harbor_without_desktop_addresses_is_reported_once(caplog):
+    deployments = {"data": [{"name": "immich", "status": "running", "proxy_port": 2283, "desktop_url": None}]}
+    harbor = Harbor("http://harbor")
+    with mock.patch("box_gui.harbor.request_json", return_value=(200, headers(), deployments)):
+        assert (harbor.web_apps("h1"), harbor.web_apps("h1")) == ([], [])
+    assert [record.message for record in caplog.records if "desktop_domain" in record.message] != []
+    assert len(caplog.records) == 1
+
+
 def test_harbor_web_apps_have_a_name_or_answer_on_their_port():
     deployments = {
         "data": [
@@ -112,6 +121,8 @@ def test_harbor_web_apps_have_a_name_or_answer_on_their_port():
             {"name": "n8n", "status": "stopped", "proxy_port": 0, "ports": [5678]},
         ]
     }
+    for app in deployments["data"]:
+        app["desktop_url"] = f"http://{app['name']}.box.localhost/"
     with (
         mock.patch("box_gui.harbor.request_json", return_value=(200, headers(), deployments)),
         mock.patch("box_gui.harbor.answers_http", side_effect=lambda port: port == 5800),

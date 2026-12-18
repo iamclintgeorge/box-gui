@@ -321,7 +321,7 @@ def test_an_app_installed_later_shows_up_as_a_change():
     client, _services = unlocked(harbor=harbor)
     version = client.get(BOOT).get_json()["message"]["box_version"]
     assert client.get(f"/box-api/changes?version={version}").get_json()["data"]["boot"] is None
-    harbor.apps = [{"name": "firefox", "ports": [5800]}]
+    harbor.apps = [{"name": "firefox", "ports": [5800], "desktop_url": "http://firefox.box.localhost:5800/"}]
     boot = client.get(f"/box-api/changes?version={version}").get_json()["data"]["boot"]
     assert "box-app-firefox" in [row["name"] for row in boot["registry"]["contributions"]]
     assert "box-app-firefox" in app_names(client.get(BOOT))

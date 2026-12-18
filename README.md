@@ -84,14 +84,14 @@ cage (kiosk browser) ─▶ http://box.localhost ─▶ box-gui (Flask, 127.0.0.
                                                   ├─ /os         the desktop
                                                   ├─ /box-api    lock screen, settings, opening Pilot and Harbor
                                                   └─ the rest    the default site, signed in
-windows frame: pilot.box.localhost, harbor.box.localhost, <app>.apps.box.localhost
+windows frame: pilot.box.localhost, harbor.box.localhost, <app>.box.localhost
 ```
 
 - **Desk is the source of truth.** Box GUI reads apps, sidebars and permissions from Desk's own page, and uses the same APIs as Desk for lists and forms. See [ADR 0044](frontend/docs/adr/0044-box-gui-reads-desk-itself.md).
 - **The site's session stays on the server.** Box GUI passes requests to the site and keeps the session ID out of the browser.
 - **Locking** ends the Pilot session. Sessions are held only in memory, so restarting Box GUI also locks it.
 - **Opening fast.** The desktop starts from the last copy of its data, then checks for changes every 10 seconds and whenever the window gets focus.
-- **Harbor's apps** appear once they have a hostname or answer on their first published port.
+- **Harbor's apps** appear once they have a hostname or answer on their first published port. Their addresses come from Harbor, which needs `desktop_domain = "box.localhost"` under `[routing]` in its `harbor.toml`.
 
 Socket.IO is not passed through yet, so lists and forms don't update live.
 
