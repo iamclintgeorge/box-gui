@@ -293,6 +293,17 @@ def test_harbors_own_page_opens_when_there_is_no_session_for_it():
     assert client.get("/box-api/enter/harbor").headers["Location"] == "http://harbor.box.localhost/"
 
 
+def test_an_app_installed_later_shows_up_as_a_change():
+    harbor = RunningHarbor()
+    client, _services = unlocked(harbor=harbor)
+    version = client.get(BOOT).get_json()["message"]["box_version"]
+    assert client.get(f"/box-api/changes?version={version}").get_json()["data"]["boot"] is None
+    harbor.apps = [{"name": "firefox", "ports": [5800]}]
+    boot = client.get(f"/box-api/changes?version={version}").get_json()["data"]["boot"]
+    assert "box-app-firefox" in [row["name"] for row in boot["registry"]["contributions"]]
+    assert "box-app-firefox" in app_names(client.get(BOOT))
+
+
 def test_the_desktop_reopens_from_memory_until_something_on_it_changes():
     client, services = unlocked()
     boots = lambda: [c[3] for c in services["proxy"].calls].count(BOOT)  # noqa: E731

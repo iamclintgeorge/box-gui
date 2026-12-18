@@ -10,6 +10,7 @@ live in that process's memory, never on disk, and one slow page must not hold up
 
 from __future__ import annotations
 
+import hashlib
 import json
 import threading
 from pathlib import Path
@@ -82,6 +83,7 @@ def create_app(settings: Settings | None = None, services: dict | None = None) -
     app.add_url_rule("/os", "desktop", _desktop)
     app.add_url_rule("/os/", "desktop_home", _desktop)
     app.add_url_rule("/os/<path:path>", "desktop_path", _desktop)
+    app.add_url_rule("/box-api/changes", "changes", _changes, methods=["GET"])
     app.add_url_rule(f"{HARBOR_LOGO_PATH}<app_id>", "harbor_logo", _harbor_logo, methods=["GET"])
     app.add_url_rule(BOOT_METHOD, "boot", _boot, methods=["GET", "POST"])
     app.add_url_rule(f"{PLACEMENTS}save_placement_override", "save_pin", _save_pin, methods=["POST"])
@@ -216,9 +218,17 @@ def _box_files(path: str):
 
 
 def _boot():
-    """The desktop's data, from the last copy when there is one."""
+    """The desktop's data, from the last copy when there is one. The desktop then asks `_changes`."""
     unlock, site = _unlock(), _service("state").default_site
     return jsonify({"message": _boot_data(_service("desks").get(site, lambda: _load_desk(site, unlock)))})
+
+
+def _changes():
+    """The desktop's data again if it differs from `version`: an app was installed or removed."""
+    unlock, site = _unlock(), _service("state").default_site
+    boot = _boot_data(_service("desks").refresh(site, lambda: _load_desk(site, unlock)))
+    changed = boot["box_version"] != request.args.get("version")
+    return _ok({"csrf_token": boot.get("csrf_token") or "", "boot": boot if changed else None})
 
 
 def _boot_data(desk: Desk) -> dict:
@@ -228,7 +238,10 @@ def _boot_data(desk: Desk) -> dict:
         boot = with_box_apps(desk.site_boot, apps, changes)
     else:
         boot = box_only_boot(apps + desk.framed_apps, changes)
-    return boot
+    # Recents change with every window opened, and the desktop already knows about those.
+    stable = {key: value for key, value in boot.items() if key not in {"recents", "csrf_token"}}
+    version = hashlib.sha256(json.dumps(stable, sort_keys=True).encode()).hexdigest()[:16]
+    return {**boot, "box_version": version}
 
 
 def _load_desk(site: str, unlock: Unlock) -> Desk:

@@ -77,7 +77,12 @@ export async function call(method: string, params: Record<string, unknown> = {})
 
 // Whitelisted method call over POST (writes) — CSRF-signed like the REST writes. Used by the
 // placement write seam (ADR-0023) where the GET `call` won't do for a mutating method.
+let posts = 0
+// How many writes were sent so far: a read that a write overtook may be out of date.
+export const writeCount = (): number => posts
+
 export async function callPost(method: string, params: Record<string, unknown> = {}): Promise<any> {
+  posts += 1
   const res = await fetch(`/api/method/${method}`, {
     method: 'POST',
     headers: {

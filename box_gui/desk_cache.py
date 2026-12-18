@@ -1,7 +1,7 @@
 """The last desktop data of each site, in memory, so the desktop opens at once.
 
-Building it takes the site a few hundred milliseconds. The desktop starts from the last copy; a write
-that changes the desktop drops it.
+Building it takes the site a few hundred milliseconds. The desktop starts from the last copy and then
+asks for changes, which replaces the copy.
 """
 
 from __future__ import annotations

@@ -99,6 +99,8 @@ export interface OsRegistryData {
 // permission map. Read from untrusted globals / JSON, so everything is best-effort:
 // `registry` may be a legacy bare array, so registry/index.ts guards the shape before use.
 export interface BootData {
+  // Box GUI's fingerprint of this data, to ask whether it changed (box/live-desktop.ts).
+  box_version?: string
   user: string | null
   // The logged-in user's display name (full name, falling back to the user id when the
   // user has none) — drives the menu-bar label and dashboard greeting. Optional so an
