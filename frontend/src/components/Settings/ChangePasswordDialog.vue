@@ -53,8 +53,8 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <Dialog v-model="open" :options="{ title: 'Change password', size: 'sm' }">
-    <template #body-content>
+  <Dialog v-model:open="open" title="Change password" size="sm">
+    <template #default>
       <div class="flex flex-col gap-3">
         <Password label="Current password" v-model="currentPassword" />
         <Password label="New password" v-model="newPassword" @keydown.enter="submit" />

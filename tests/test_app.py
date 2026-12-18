@@ -3,6 +3,7 @@ import json
 import tempfile
 from pathlib import Path
 
+from box_gui import __version__
 from box_gui.app import create_app
 from box_gui.auth import SESSION_COOKIE, LoginResult, SessionSigner
 from box_gui.errors import BoxGUIError
@@ -42,9 +43,15 @@ class FakePilot:
     def sites(self, pilot_sid):
         return [{"name": "mysite1", "apps": ["frappe"]}, {"name": "other", "apps": ["frappe"]}]
 
+    def version(self, pilot_sid):
+        return "v1.0.0"
+
 
 class FakeHarbor:
     def login(self, password):
+        raise BoxGUIError("service_unavailable", "Harbor is down.", 503)
+
+    def version(self, sid):
         raise BoxGUIError("service_unavailable", "Harbor is down.", 503)
 
 
@@ -373,3 +380,13 @@ def test_a_window_sent_to_the_sites_login_page_is_signed_in_again():
     client, _services = unlocked(proxy=proxy)
     assert client.get("/login?redirect-to=/g").status_code == 200
     assert proxy.login_sid == "site-2"
+
+
+def test_versions_leave_out_a_part_that_is_down():
+    client, _services = unlocked()
+    assert client.get("/box-api/versions").get_json()["data"] == [
+        {"name": "Box GUI", "version": __version__},
+        {"name": "Pilot", "version": "v1.0.0"},
+        {"name": "Harbor", "version": None},
+    ]
+

@@ -35,6 +35,13 @@ class Harbor:
         self._sid, self._signed_in_at = cookie_from(headers, HARBOR_COOKIE), time.monotonic()
         return self._sid
 
+    def version(self, harbor_sid: str | None) -> str | None:
+        _status, _headers, payload = request_json(
+            "GET", f"{self.api_url}/api/v1/agent", headers={"Cookie": f"{HARBOR_COOKIE}={harbor_sid}"}
+        )
+        info = payload.get("data") if isinstance(payload, dict) else None
+        return info.get("agent_version") if isinstance(info, dict) else None
+
     def web_apps(self, harbor_sid: str) -> list[dict]:
         """Running apps that serve a web page: the ones a window can show."""
         _status, _headers, payload = request_json(

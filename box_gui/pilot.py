@@ -28,6 +28,12 @@ class PilotAdmin:
             raise BoxGUIError("site_login_failed", f"Pilot's login link for {site} carried no session.", 502)
         return sid
 
+    def version(self, pilot_sid: str | None) -> str | None:
+        _status, _headers, payload = request_json(
+            "GET", f"{self.admin_url}/api/v1/cli-updates", headers={"Cookie": f"sid={pilot_sid}"}
+        )
+        return payload.get("current_version") if isinstance(payload, dict) else None
+
     def sites(self, pilot_sid: str) -> list[dict]:
         """The bench's sites, with the apps each has installed."""
         status, _headers, payload = request_json(

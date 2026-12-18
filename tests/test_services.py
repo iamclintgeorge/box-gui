@@ -131,3 +131,13 @@ def test_only_pilot_saying_so_ends_the_session():
         assert login.is_signed_in("p")
     with answer(200, {"authenticated": False}):
         assert not login.is_signed_in("p")
+
+
+def test_versions_come_from_each_service():
+    with mock.patch("box_gui.pilot.request_json", return_value=(200, headers(), {"current_version": "v1"})):
+        assert PilotAdmin("http://pilot").version("p") == "v1"
+    agent = {"data": {"agent_version": "0.1.0"}}
+    with mock.patch("box_gui.harbor.request_json", return_value=(200, headers(), agent)):
+        assert Harbor("http://harbor").version("h") == "0.1.0"
+    with mock.patch("box_gui.harbor.request_json", return_value=(401, headers(), {"errors": []})):
+        assert Harbor("http://harbor").version(None) is None

@@ -4,13 +4,16 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "box-gui"
-version = "0.1.0"
+dynamic = ["version"]
 description = "The desktop shown on a Frappe Box's own screen: Pilot, Harbor and your sites in macOS-style windows."
 requires-python = ">=3.11"
 dependencies = ["flask>=3.0", "gunicorn>=21.2"]
 
 [project.optional-dependencies]
 test = ["pytest>=8.0"]
+
+[tool.setuptools.dynamic]
+version = { attr = "box_gui.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["."]

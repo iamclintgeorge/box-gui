@@ -39,8 +39,8 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <Dialog v-model="open" :options="{ title: 'Edit name', size: 'sm' }">
-    <template #body-content>
+  <Dialog v-model:open="open" title="Edit name" size="sm">
+    <template #default>
       <div class="flex flex-col gap-3">
         <FormControl type="text" label="First name" v-model="firstName" @keydown.enter="submit" />
         <FormControl type="text" label="Last name" v-model="lastName" @keydown.enter="submit" />

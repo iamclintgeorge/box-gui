@@ -58,3 +58,6 @@ export const setDefaultSite = (site: string): Promise<BoxSettings> => boxApi('PU
 // The desktop's data when it differs from `version`, with the site session's current write token.
 export const getChanges = (version: string): Promise<{ csrf_token: string; boot: BootData | null }> =>
   boxApi('GET', `/changes?version=${version}`)
+
+// Box GUI, Pilot and Harbor; null for one that doesn't answer.
+export const getVersions = (): Promise<{ name: string; version: string | null }[]> => boxApi('GET', '/versions')

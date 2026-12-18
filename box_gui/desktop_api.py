@@ -7,6 +7,7 @@ import json
 
 from flask import Blueprint, Response, current_app, jsonify, request, send_from_directory
 
+from box_gui import __version__
 from box_gui.boot import build_boot
 from box_gui.catalog import HARBOR_LOGO_PATH, framed_site_apps, harbor_apps, system_apps
 from box_gui.context import (
@@ -53,6 +54,18 @@ def changes():
     latest = _build(service("desks").refresh(site, lambda: load_desk(site, unlock)))
     changed = latest["box_version"] != request.args.get("version")
     return ok({"csrf_token": latest["csrf_token"], "boot": latest if changed else None})
+
+
+@desktop_api.get("/box-api/versions")
+def versions():
+    """What About shows. A part that doesn't answer has no version."""
+    unlock = current_unlock()
+    found = {
+        "Box GUI": __version__,
+        "Pilot": quietly(lambda: service("pilot").version(unlock.pilot_sid), None),
+        "Harbor": quietly(lambda: service("harbor").version(unlock.harbor_sid), None),
+    }
+    return ok([{"name": name, "version": version} for name, version in found.items()])
 
 
 def warm_up(unlock: Unlock) -> None:
