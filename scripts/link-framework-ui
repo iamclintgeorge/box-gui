@@ -1,0 +1,11 @@
+#!/bin/sh
+# Link Frappe's `ui` package (it ships inside the frappe app, not on npm) into the frontend, so
+# Box GUI's native windows build against the same Frappe version the sites run.
+#   scripts/link-framework-ui /home/frappe/pilot/benches/<bench>/apps/frappe
+set -eu
+frappe_app="${1:?usage: link-framework-ui <path to the frappe app>}"
+test -f "$frappe_app/ui/package.json" || { echo "no ui package at $frappe_app/ui" >&2; exit 1; }
+here="$(cd "$(dirname "$0")/.." && pwd)"
+mkdir -p "$here/frontend/vendor"
+ln -sfn "$(cd "$frappe_app/ui" && pwd)" "$here/frontend/vendor/framework-ui"
+echo "frontend/vendor/framework-ui -> $(readlink "$here/frontend/vendor/framework-ui")"

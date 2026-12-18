@@ -1,0 +1,114 @@
+from email.message import Message
+from unittest import mock
+
+import pytest
+
+from box_gui.errors import BoxGUIError
+from box_gui.harbor import Harbor
+from box_gui.pilot import PilotAdmin
+from box_gui.proxy import SiteProxy
+from box_gui.vault import Unlock, Vault
+
+
+def headers(*cookies):
+    message = Message()
+    for cookie in cookies:
+        message["Set-Cookie"] = cookie
+    return message
+
+
+def test_vault_holds_and_forgets_an_unlock():
+    vault = Vault()
+    key = vault.add(Unlock(pilot_sid="p"))
+    assert vault.get(key).pilot_sid == "p"
+    assert vault.pop(key).pilot_sid == "p"
+    assert vault.get(key) is None
+    assert vault.get(None) is None
+
+
+def test_pilot_site_session_comes_from_the_login_link():
+    link = {"url": "http://mysite1.local/?sid=site-session"}
+    with mock.patch("box_gui.pilot.request_json", return_value=(201, headers(), link)) as request:
+        assert PilotAdmin("http://pilot").site_session("pilot-session", "mysite1") == "site-session"
+    method, url, _body, extra = request.call_args.args
+    assert (method, url, extra) == (
+        "POST",
+        "http://pilot/api/v1/sites/mysite1/login",
+        {"Cookie": "sid=pilot-session"},
+    )
+
+
+def test_pilot_refusing_a_site_login_is_an_error():
+    with (
+        mock.patch("box_gui.pilot.request_json", return_value=(503, headers(), {})),
+        pytest.raises(BoxGUIError),
+    ):
+        PilotAdmin("http://pilot").site_session("pilot-session", "mysite1")
+
+
+def test_pilot_lists_existing_sites_with_their_apps():
+    sites = [{"name": "a", "active_apps": ["frappe", "frappe_os"]}, {"name": "gone", "exists": False}]
+    with mock.patch("box_gui.pilot.request_json", return_value=(200, headers(), sites)):
+        assert PilotAdmin("http://pilot").sites("p") == [{"name": "a", "apps": ["frappe", "frappe_os"]}]
+
+
+def test_the_proxy_signs_requests_in_and_keeps_site_cookies_away():
+    sent = {}
+
+    class FakeConnection:
+        def __init__(self, host, port, timeout):
+            sent["target"] = (host, port)
+
+        def request(self, method, path, body=None, headers=None):
+            sent.update(method=method, path=path, headers=headers)
+
+        def getresponse(self):
+            response = mock.Mock(status=200)
+            response.read.return_value = b"ok"
+            response.getheaders.return_value = [
+                ("Content-Type", "text/plain"),
+                ("Set-Cookie", "sid=x"),
+                ("Set-Cookie", "user_id=Administrator"),
+            ]
+            return response
+
+        def close(self):
+            pass
+
+    with mock.patch("box_gui.proxy.http.client.HTTPConnection", FakeConnection):
+        upstream = SiteProxy("http://127.0.0.1:8000").forward(
+            "mysite1",
+            "sid1",
+            "GET",
+            "/api/x?y=1",
+            {"Cookie": "box_gui_sid=z", "X-Frappe-CSRF-Token": "t", "Host": "box.localhost"},
+            b"",
+        )
+    assert sent["target"] == ("127.0.0.1", 8000)
+    assert sent["headers"]["Cookie"] == "sid=sid1"
+    assert sent["headers"]["X-Frappe-Site-Name"] == "mysite1"
+    assert sent["headers"]["Host"] == "box.localhost"
+    assert sent["headers"]["X-Frappe-CSRF-Token"] == "t"
+    assert upstream.headers == [("Content-Type", "text/plain"), ("Set-Cookie", "user_id=Administrator")]
+
+
+def test_harbor_login_returns_its_session_or_none():
+    ok = (200, headers("harbor_sid=h1; Path=/"), {"data": {"authenticated": True}})
+    with mock.patch("box_gui.harbor.request_json", return_value=ok):
+        assert Harbor("http://harbor").login("secret") == "h1"
+    with mock.patch(
+        "box_gui.harbor.request_json", return_value=(200, headers(), {"data": {"authenticated": False}})
+    ):
+        assert Harbor("http://harbor").login("wrong") is None
+
+
+def test_harbor_web_apps_are_running_apps_with_a_web_port():
+    deployments = {
+        "data": [
+            {"name": "immich", "status": "running", "proxy_port": 2283},
+            {"name": "worker", "status": "running", "proxy_port": 0},
+            {"name": "n8n", "status": "stopped", "proxy_port": 5678},
+        ]
+    }
+    with mock.patch("box_gui.harbor.request_json", return_value=(200, headers(), deployments)):
+        assert [app["name"] for app in Harbor("http://harbor").web_apps("h1")] == ["immich"]

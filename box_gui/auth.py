@@ -1,19 +1,21 @@
-"""The lock screen: the Pilot admin password unlocks Box GUI, the same way Harbor signs in."""
+"""The lock screen: the Pilot admin password unlocks Box GUI.
+
+The password is checked by Pilot's session API. Pilot's session is kept, in memory only, for as
+long as Box GUI stays unlocked: it is what lets Box GUI list the sites' apps and open them signed
+in. Locking the screen revokes it.
+"""
 
 from __future__ import annotations
 
-import json
 import os
 import secrets
-import urllib.error
-import urllib.request
 from dataclasses import dataclass
-from http.cookies import SimpleCookie
 from pathlib import Path
 
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 from box_gui.errors import BoxGUIError
+from box_gui.http import cookie_from, request_json
 
 SESSION_COOKIE = "box_gui_sid"
 PILOT_SESSION_PATH = "/api/v1/auth/session"
@@ -23,52 +25,37 @@ PILOT_SESSION_PATH = "/api/v1/auth/session"
 class LoginResult:
     authenticated: bool
     two_factor_required: bool = False
+    pilot_sid: str | None = None
 
 
 class PilotLogin:
-    """Checks the password against Pilot's session API. Box GUI keeps none of Pilot's tokens:
-    the session Pilot issues for the check is revoked straight away."""
+    """Signs in to Pilot's admin with the password, and signs out again on lock."""
 
     def __init__(self, admin_url: str, timeout: float = 10.0):
         self.admin_url = admin_url.rstrip("/")
         self.timeout = timeout
 
     def verify(self, password: str, otp: str = "") -> LoginResult:
-        body = json.dumps({"password": password, "otp": otp}).encode()
-        status, headers, payload = self._send("POST", body, {})
+        status, headers, payload = request_json(
+            "POST",
+            self.admin_url + PILOT_SESSION_PATH,
+            {"password": password, "otp": otp},
+            timeout=self.timeout,
+        )
         if status >= 400:
             error = payload.get("error") or {}
             raise BoxGUIError(
                 error.get("code", "login_failed"), error.get("message", "Sign-in failed."), status
             )
         if payload.get("authenticated"):
-            self._revoke(headers.get_all("Set-Cookie") or [])
-            return LoginResult(authenticated=True)
+            return LoginResult(authenticated=True, pilot_sid=cookie_from(headers, "sid"))
         return LoginResult(authenticated=False, two_factor_required=bool(payload.get("two_factor_required")))
 
-    def _revoke(self, set_cookies: list[str]) -> None:
-        cookie = SimpleCookie()
-        for header in set_cookies:
-            cookie.load(header)
-        if "sid" in cookie:
-            self._send("DELETE", None, {"Cookie": f"sid={cookie['sid'].value}"})
-
-    def _send(self, method: str, body: bytes | None, headers: dict) -> tuple[int, object, dict]:
-        request = urllib.request.Request(
-            self.admin_url + PILOT_SESSION_PATH,
-            data=body,
-            method=method,
-            headers={"Content-Type": "application/json", "Accept": "application/json", **headers},
-        )
-        try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
-                return response.status, response.headers, _json(response.read())
-        except urllib.error.HTTPError as error:
-            return error.code, error.headers, _json(error.read())
-        except (urllib.error.URLError, TimeoutError):
-            raise BoxGUIError(
-                "pilot_unavailable", "Couldn't reach Pilot to check your password. Is Pilot running?", 503
-            ) from None
+    def revoke(self, pilot_sid: str | None) -> None:
+        if pilot_sid:
+            request_json(
+                "DELETE", self.admin_url + PILOT_SESSION_PATH, headers={"Cookie": f"sid={pilot_sid}"}
+            )
 
 
 class SessionSigner:
@@ -82,17 +69,21 @@ class SessionSigner:
     def from_file(cls, path: str, max_age_seconds: int) -> SessionSigner:
         return cls(_load_or_create_secret(Path(path)), max_age_seconds)
 
-    def issue(self) -> str:
-        return self.serializer.dumps({"user": "admin", "nonce": secrets.token_hex(8)})
+    def issue(self, key: str = "") -> str:
+        """A signed token; `key` names the in-memory sessions this unlock holds."""
+        return self.serializer.dumps({"user": "admin", "key": key or secrets.token_hex(8)})
 
     def is_valid(self, token: str | None) -> bool:
+        return self.key_of(token) is not None
+
+    def key_of(self, token: str | None) -> str | None:
+        """The unlock's key, or None for a missing, forged or expired token."""
         if not token:
-            return False
+            return None
         try:
-            self.serializer.loads(token, max_age=self.max_age_seconds)
+            return self.serializer.loads(token, max_age=self.max_age_seconds).get("key") or ""
         except BadSignature:
-            return False
-        return True
+            return None
 
 
 def _load_or_create_secret(path: Path) -> str:
@@ -104,11 +95,3 @@ def _load_or_create_secret(path: Path) -> str:
     with os.fdopen(descriptor, "w") as file:
         file.write(secret)
     return secret
-
-
-def _json(raw: bytes) -> dict:
-    try:
-        payload = json.loads(raw or b"{}")
-    except json.JSONDecodeError:
-        return {}
-    return payload if isinstance(payload, dict) else {}

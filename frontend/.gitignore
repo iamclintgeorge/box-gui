@@ -1,1 +1,8 @@
+# Local-only working space: issue notes, deferred-hardcoded log, scratch files. Never committed.
+.scratch/
 node_modules/
+# A link to the frappe app's ui package, made by scripts/link-framework-ui.
+vendor/
+# Written by frappe-ui's Vite plugin on every build.
+auto-imports.d.ts
+components.d.ts
